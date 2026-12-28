@@ -14,7 +14,7 @@
   "ratelimits": [{ "name": "AUTH_LIMIT", "namespace_id": "4201", "simple": { "limit": 10, "period": 60 } }],
   "vars": {
     // Address shown to users; "{name}" is replaced with the endpoint name.
-    "MOCK_URL": "https://mock.intercede.tech/m/{name}",
+    "MOCK_URL": "https://mock.rmock.app/m/{name}",
     "NEON_AUTH_URL": "https://ep-wild-sun-bg7v3nzk.neonauth.c-9.eu-central-1.aws.neon.tech/neondb/auth"
   }
   // Secrets: CREATE_KEY, DATABASE_URL, SESSION_SECRET. See README.
