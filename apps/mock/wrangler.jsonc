@@ -8,6 +8,8 @@
   "observability": { "enabled": true },
   "durable_objects": { "bindings": [{ "name": "ENDPOINTS", "class_name": "Endpoint" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Endpoint"] }],
+  // Requests per minute one address may send to /echo.
+  "ratelimits": [{ "name": "ECHO_LIMIT", "namespace_id": "84202", "simple": { "limit": 60, "period": 60 } }],
   // Set to the mock domain (e.g. "example.dev") to serve <name>.example.dev.
   // Without it, endpoints are served at /m/<name>/.
   // MOCK_HOSTS: this Worker's own host names, space separated. Proxy rules may not point at them.

@@ -28,7 +28,7 @@ npm run dev:panel   # http://localhost:8787, ayrı terminalde
 npm run e2e
 ```
 
-`npm test` kural motorunun, OpenAPI aktarımının ve tünel mesajlarının testlerini, `npm run typecheck` tip denetimini çalıştırır.
+`npm test` kural motorunun, OpenAPI aktarımının, tünel mesajlarının ve HAR dosyasının testlerini, `npm run typecheck` tip denetimini çalıştırır.
 Yerel davet kodu `local-invite`.
 
 ## Giriş ve yetki
@@ -81,6 +81,16 @@ Yerelde denerken `--server http://localhost:8787` eklenir. Token `MOCK_TUNNEL_TO
 - CLI panel adresine bağlanır, isteği yalnızca komutta verilen host ve porta gönderir. Endpoint başına tek tünel çalışır; yeni bağlanan eskisinin yerini alır.
 - Yanıtlar diğer mock yanıtlarıyla aynı kurala uyar: HTML düz metin olur, çerezler silinir. SSE ve WebSocket geçişi yoktur.
 
+## HTTP hata ayıklama
+
+- **Gerçek API'yi izleme:** Panelin üstündeki kart, kurala uymayan istekleri gerçek API'ye iletir. Eklenen gecikme API'nin
+  kendi süresinin üstüne biner. İletme kurallarının da kendi gecikmesi olabilir.
+- **Kayıt:** Yanıt başlıkları gerçek API'nin gönderdiği gibi saklanır. Güvenlik için yanıtta yapılan değişiklikler
+  (silinen çerez, düz metne çevrilen HTML) ayrıca yazılır. Yetki ve çerez başlıkları gizlenir, gövdeler gizlenmez.
+- **Arama ve HAR:** Filtre Durable Object içinde çalışır. HAR dosyasını tarayıcı üretir, dosya başına en fazla 1.000 istek.
+- **Temizlik:** Süresi dolan kayıtları nesnenin günlük alarmı siler, bu yüzden bir kayıt en fazla bir gün geç silinebilir.
+- **Yankı:** `https://mock.intercede.tech/echo` gelen isteği JSON olarak döndürür. Giriş istemez, hiçbir yere kaydedilmez.
+
 ## Şablonlar
 
 Yanıt gövdesi Liquid ile işlenir:
@@ -97,6 +107,10 @@ Yanıt gövdesi Liquid ile işlenir:
 | Endpoint başına dakikalık istek | 3.000 | `apps/mock/src/endpoint.ts` |
 | Kullanıcı başına endpoint | 20 | `apps/panel/worker/index.ts` |
 | Endpoint başına kural | 500 | `packages/engine/src/plain.ts` |
+| İstek geçmişi | 15 gün veya son 5.000 istek | `apps/mock/src/endpoint.ts` |
+| Kayıtta gövde başına | ilk 64.000 bayt | `apps/mock/src/index.ts` |
+| Gerçek API'nin yanıt süresi ve boyutu | 30 saniye, 5 MB | `apps/mock/src/index.ts` |
+| Yankı adresinde IP başına dakikalık istek | 60 | `ECHO_LIMIT`, `apps/mock/wrangler.jsonc` |
 | Tünelde eşzamanlı istek | 8 | `apps/mock/src/endpoint.ts` |
 | Tünelde yanıt süresi ve boyutu | 30 saniye, 5 MB | `packages/tunnel/src/index.ts` |
 

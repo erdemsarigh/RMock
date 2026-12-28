@@ -23,7 +23,10 @@ const mockAction = z.object({
   delayMs: z.number().int().min(0).max(30_000).default(0),
 });
 
-const proxyAction = z.object({ type: z.literal("proxy"), target: z.string().max(2000) });
+/** Added on top of the time the real API takes. Missing in configs saved before it existed. */
+const extraDelay = z.number().int().min(0).max(30_000).optional();
+
+const proxyAction = z.object({ type: z.literal("proxy"), target: z.string().max(2000), delayMs: extraDelay });
 
 export const ruleSchema = z.object({
   id: z.string().min(1).max(64),
@@ -46,6 +49,7 @@ export const configSchema = z.object({
     .refine((r) => new Set(r.map((x) => x.id)).size === r.length, "rule ids must be unique"),
   /** Base URL that receives requests no rule matched. Null answers 404 instead. */
   fallbackTarget: z.string().max(2000).nullable().default(null),
+  fallbackDelayMs: extraDelay,
 });
 
 export type Condition = z.infer<typeof condition>;

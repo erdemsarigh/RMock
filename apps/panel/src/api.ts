@@ -1,13 +1,10 @@
 import type { EndpointConfig, State } from "@bee/engine";
+import type { BodyState, LogEntry } from "../../mock/src/log.ts";
 
 export type Me = { email: string; access: boolean };
 export type Provider = "google" | "github";
 export type Endpoint = { name: string; created_at: string };
-export type LogEntry = {
-  id: number; at: number; method: string; path: string;
-  query: Record<string, string>; headers: Record<string, string>; body: string;
-  responseType?: string; outcome: string; ruleId: string | null; status: number; responseBody: string; durationMs: number;
-};
+export type { BodyState, LogEntry };
 export type Loaded = { config: EndpointConfig; state: State; usage: Usage; url: string; tunnel: TunnelStatus };
 /** `enabled`: a token exists. `connected`: a CLI is on the other end right now. */
 export type TunnelStatus = { enabled: boolean; connected: boolean };
@@ -45,7 +42,11 @@ export const deleteEndpoint = (name: string) => call<void>("DELETE", `endpoints/
 export const loadConfig = (name: string) => call<Loaded>("GET", `endpoints/${name}/config`);
 export const saveConfig = (name: string, config: EndpointConfig) =>
   call<{ config: EndpointConfig }>("PUT", `endpoints/${name}/config`, config);
-export const listRequests = (name: string) => call<{ requests: LogEntry[] }>("GET", `endpoints/${name}/requests`);
+/** Empty values are left out. See the Worker's `requestFilter` for what each one means. */
+export type RequestFilter = Partial<Record<"before" | "from" | "to" | "method" | "status" | "outcome" | "text", string>>;
+/** One page, newest first. */
+export const listRequests = (name: string, filter: RequestFilter) =>
+  call<{ requests: LogEntry[]; more: boolean }>("GET", `endpoints/${name}/requests?${new URLSearchParams(Object.entries(filter).filter(([, v]) => v))}`);
 export const clearRequests = (name: string) => call<void>("DELETE", `endpoints/${name}/requests`);
 export const resetState = (name: string) => call<void>("DELETE", `endpoints/${name}/state`);
 /** The token is shown once; making a new one cuts off the old one. */

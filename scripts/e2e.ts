@@ -2,6 +2,7 @@
  * End-to-end check against the Workers running locally with scripts/fake-neon.ts.
  */
 import assert from "node:assert/strict";
+import { checkDebugger } from "./e2e-debugger.ts";
 import { checkTunnel } from "./e2e-tunnel.ts";
 
 const PANEL = "http://localhost:8787";
@@ -81,6 +82,7 @@ const { url } = await (await api("config")).json() as { url: string };
 
 // Runs beside the checks below, because it has to wait out the tunnel's 30-second limit.
 const tunnel = checkTunnel(me, other, PANEL, cookie, `tun-${run}`);
+await checkDebugger(me, UPSTREAM, `dbg-${run}`);
 
 const mock = (id: string, match: object, action: object, state: object[] = []) =>
   ({ id, match, state, action: { type: "mock", ...action } });
@@ -167,7 +169,7 @@ for (let i = 0; i < 20; i++) {
   }
   liveTimes.push(seen.get(path)! - start);
 }
-const { requests } = await (await api("requests")).json() as { requests: { path: string; headers: Record<string, string>; responseType: string }[] };
+const { requests } = await (await api("requests?text=hello/Ada")).json() as { requests: { path: string; headers: Record<string, string>; responseType: string }[] };
 assert.equal(requests.find((r) => r.path === "/hello/Ada")!.headers.authorization, "•••");
 assert.match(requests.find((r) => r.path === "/hello/Ada")!.responseType, /json/);
 assert.equal((await api("requests", "DELETE")).status, 204);

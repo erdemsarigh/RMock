@@ -1,3 +1,4 @@
+import type { RequestFilter } from "../../mock/src/log.ts";
 import { newToken, tokenEndpoint } from "@bee/tunnel";
 import { finishSocial, requestCode, sessionUser, signIn, signOut, startSocial } from "./auth.ts";
 import { countEndpoints, deleteEndpoint, grantAccess, hasAccess, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
@@ -55,10 +56,10 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   const m = /^\/api\/endpoints\/([a-z0-9-]+)(?:\/(config|requests|state|live|tunnel))?$/.exec(url.pathname);
   // The same answer for "not yours" and "does not exist" keeps names private.
   if (!m || !NAME.test(m[1]!) || !(await ownsEndpoint(env, m[1]!, user.id))) return json(404, { error: "Endpoint bulunamadı." });
-  return manage(request, env, m[1]!, m[2] ?? "");
+  return manage(request, env, url, m[1]!, m[2] ?? "");
 }
 
-async function manage(request: Request, env: Env, name: string, what: string): Promise<Response> {
+async function manage(request: Request, env: Env, url: URL, name: string, what: string): Promise<Response> {
   const stub = env.ENDPOINTS.get(env.ENDPOINTS.idFromName(name));
   const done = () => new Response(null, { status: 204 });
   switch (`${request.method} ${what}`) {
@@ -76,7 +77,7 @@ async function manage(request: Request, env: Env, name: string, what: string): P
       return json(saved.ok ? 200 : 400, saved);
     }
     case "GET requests":
-      return json(200, { requests: await stub.listRequests() });
+      return json(200, await stub.listRequests(requestFilter(url.searchParams)));
     case "DELETE requests":
       await stub.clearRequests();
       return done();
@@ -95,6 +96,18 @@ async function manage(request: Request, env: Env, name: string, what: string): P
     default:
       return json(405, { error: "Bu işlem desteklenmiyor." });
   }
+}
+
+function requestFilter(params: URLSearchParams): RequestFilter {
+  const number = (key: string) => {
+    const value = params.get(key);
+    return value && /^\d{1,15}$/.test(value) ? Number(value) : undefined;
+  };
+  const text = (key: string) => params.get(key)?.slice(0, 200) || undefined;
+  return {
+    before: number("before"), limit: number("limit"), from: number("from"), to: number("to"), status: number("status"),
+    method: text("method"), outcome: text("outcome"), text: text("text"),
+  };
 }
 
 async function openTunnel(request: Request, env: Env): Promise<Response> {

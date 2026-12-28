@@ -7,8 +7,12 @@ import {
   CLOSE, decodeReply, encodeFrame, MAX_TUNNELED_BODY, TUNNEL_TIMEOUT_MS,
   type HeaderList, type Hello, type ReplyError, type TunnelRequest,
 } from "@bee/tunnel";
+import type { LogEntry, RequestFilter } from "./log.ts";
 
-const KEEP_REQUESTS = 500;
+const KEEP_REQUESTS = 5000;
+const KEEP_MS = 15 * 86_400_000;
+const CLEANUP_EVERY_MS = 86_400_000;
+const MAX_PAGE = 50;
 const MAX_REQUESTS_PER_MINUTE = 3000;
 /** Durable Object storage holds 2 MB per value, and text can take two bytes per character. */
 const MAX_CONFIG_LENGTH = 900_000;
@@ -18,29 +22,13 @@ const TUNNEL = "tunnel";
 
 export type Decision =
   | { kind: "rule"; rule: Rule; params: Record<string, string>; state: State }
-  | { kind: "fallback"; target: string }
+  | { kind: "fallback"; target: string; delayMs: number }
   | { kind: "tunnel" }
   | { kind: "tunnel-offline" }
   | { kind: "unmatched" }
+  | { kind: "too-large" }
   | { kind: "limited"; error: string; retryAfter: number }
   | { kind: "missing" };
-
-export type LogEntry = {
-  id: number;
-  at: number;
-  method: string;
-  path: string;
-  query: Record<string, string>;
-  headers: Record<string, string>;
-  body: string;
-  /** Content type of the response. Missing on entries recorded before it was added. */
-  responseType?: string;
-  outcome: string;
-  ruleId: string | null;
-  status: number;
-  responseBody: string;
-  durationMs: number;
-};
 
 /** Requests answered on one UTC day. */
 export type Usage = { day: string; count: number; limit: number };
@@ -71,6 +59,7 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
   private used = { day: "", count: 0 };
   private tunnelTokenHash: string | null = null;
   private pending = new Map<string, Pending>();
+  private cleanupPlanned = false;
 
   constructor(ctx: DurableObjectState, env: { DAILY_REQUESTS: number }) {
     super(ctx, env);
@@ -100,8 +89,10 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
     this.state = {};
     this.used = { day: "", count: 0 };
     this.tunnelTokenHash = null;
+    this.cleanupPlanned = false;
     this.closeTunnel(CLOSE.deleted, "endpoint deleted");
     for (const ws of this.viewers()) ws.close(CLOSE.deleted, "endpoint deleted");
+    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
 
@@ -129,8 +120,11 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
     return { ok: true, config: parsed.data };
   }
 
-  /** Picks the rule and applies its state changes. Runs without awaiting, so counters stay exact. */
-  decide(req: RequestInfo): Decision {
+  /**
+   * Picks the rule and applies its state changes. Runs without awaiting, so counters stay exact.
+   * Null stands for a request whose body was too large to read: it counts, but no rule sees it.
+   */
+  decide(req: RequestInfo | null): Decision {
     if (!this.active) return { kind: "missing" };
     const now = Date.now();
     if (now - this.windowStart > 60_000) {
@@ -146,13 +140,14 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
       return { kind: "limited", error: `daily limit of ${limit} requests reached, resets at 00:00 UTC`, retryAfter };
     }
     this.used.count++;
+    if (!req) return { kind: "too-large" };
 
     const match = matchRules(this.config.rules, req);
     if (!match) {
       if (this.tunnel()) return { kind: "tunnel" };
       if (this.tunnelTokenHash && !this.config.fallbackTarget) return { kind: "tunnel-offline" };
       return this.config.fallbackTarget
-        ? { kind: "fallback", target: this.config.fallbackTarget }
+        ? { kind: "fallback", target: this.config.fallbackTarget, delayMs: this.config.fallbackDelayMs ?? 0 }
         : { kind: "unmatched" };
     }
     if (match.rule.state.length > 0) {
@@ -169,9 +164,24 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
       .exec<{ id: number }>("INSERT INTO requests (entry) VALUES (?) RETURNING id", JSON.stringify(entry))
       .one();
     sql.exec("DELETE FROM requests WHERE id <= ?", id - KEEP_REQUESTS);
+    if (!this.cleanupPlanned) void this.planCleanup();
     // Written here rather than in decide(), so counting does not slow the response down.
     void this.ctx.storage.put("used", this.used);
     this.broadcast({ type: "request", entry: { id, ...entry }, usage: this.usage() });
+  }
+
+  private async planCleanup(): Promise<void> {
+    this.cleanupPlanned = true;
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + CLEANUP_EVERY_MS);
+  }
+
+  /** Drops old requests once a day, for as long as there are any. */
+  override async alarm(): Promise<void> {
+    this.cleanupPlanned = false;
+    if (!this.active) return;
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM requests WHERE json_extract(entry, '$.at') < ?", Date.now() - KEEP_MS);
+    if (sql.exec("SELECT 1 FROM requests LIMIT 1").toArray().length > 0) await this.planCleanup();
   }
 
   private viewers(): WebSocket[] {
@@ -189,12 +199,34 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
     }
   }
 
-  listRequests(limit = 100): LogEntry[] {
-    if (!this.active) return [];
-    return this.ctx.storage.sql
-      .exec<{ id: number; entry: string }>("SELECT id, entry FROM requests ORDER BY id DESC LIMIT ?", limit)
-      .toArray()
-      .map((r) => ({ id: r.id, ...JSON.parse(r.entry) }));
+  /** Newest first. `more` tells whether older matches remain. */
+  listRequests(filter: RequestFilter = {}): { requests: LogEntry[]; more: boolean } {
+    if (!this.active) return { requests: [], more: false };
+    const where: string[] = [];
+    const values: (string | number)[] = [];
+    const add = (sql: string, ...bound: (string | number)[]) => {
+      where.push(sql);
+      values.push(...bound);
+    };
+    const { before, from, to, method, outcome, status, text } = filter;
+    if (before !== undefined) add("id < ?", before);
+    if (from !== undefined) add("json_extract(entry, '$.at') >= ?", from);
+    if (to !== undefined) add("json_extract(entry, '$.at') <= ?", to);
+    if (method) add("json_extract(entry, '$.method') = ?", method);
+    if (outcome) add("json_extract(entry, '$.outcome') = ?", outcome);
+    if (status !== undefined) add(`json_extract(entry, '$.status') ${status < 10 ? "/ 100 " : ""}= ?`, status);
+    if (text) {
+      const fields = ["path", "search", "headers", "body", "responseHeaders", "responseBody"];
+      add(`(${fields.map((f) => `instr(lower(json_extract(entry, '$.${f}')), lower(?)) > 0`).join(" OR ")})`, ...fields.map(() => text));
+    }
+    const limit = Math.min(filter.limit ?? MAX_PAGE, MAX_PAGE);
+    const rows = this.ctx.storage.sql
+      .exec<{ id: number; entry: string }>(
+        `SELECT id, entry FROM requests ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`,
+        ...values, limit + 1,
+      )
+      .toArray();
+    return { requests: rows.slice(0, limit).map((r) => ({ id: r.id, ...JSON.parse(r.entry) })), more: rows.length > limit };
   }
 
   clearRequests(): void {

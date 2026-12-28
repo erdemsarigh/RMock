@@ -31,3 +31,6 @@ button.danger { background: light-dark(#b3261e, #ff8a80); border-color: transpar
 .adder { border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; min-width: 0; } .adder h3, .adder p { margin: 0; } .adder textarea { width: 100%; resize: vertical; } .ok { margin: 0; white-space: pre-wrap; }
 .or { text-align: center; }
 .command { display: grid; gap: .4rem; min-width: 0; }
+.monitor { padding: .9rem 1rem; border-bottom: 1px solid var(--line); display: grid; gap: .5rem; } .monitor p { margin: 0; overflow-wrap: anywhere; } .monitor .bar h2 { margin-right: 0; } .row.end { align-items: end; }
+.detail p { margin: .4rem 0; } .detail pre + pre { margin-top: .4rem; } .note { font-size: .85rem; padding-left: .6rem; border-left: 3px solid var(--accent); }
+.cols > section > *, .log > li { min-width: 0; } .grow > input { width: 100%; min-width: 0; } select { max-width: 100%; }
