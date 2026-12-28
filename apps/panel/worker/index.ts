@@ -1,5 +1,6 @@
 import { finishSocial, requestCode, sessionUser, signIn, signOut, startSocial } from "./auth.ts";
 import { countEndpoints, deleteEndpoint, grantAccess, hasAccess, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
+import { site } from "./site.ts";
 import { json, sha256, type Env } from "./util.ts";
 
 const NAME = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
@@ -14,6 +15,8 @@ export default {
       url.protocol = "https:";
       return Response.redirect(url.href, 308);
     }
+    const page = await site(url, env.ASSETS);
+    if (page) return page;
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
 
     // Other Workers on the account share this site, so SameSite alone does not stop
