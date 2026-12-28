@@ -1,9 +1,9 @@
-import { renderTemplate, upstreamUrl, type RequestInfo } from "@bee/engine";
+import { hostOnlyCookie, renderTemplate, upstreamUrl, type RequestInfo } from "@bee/engine";
 import type { Decision, Endpoint } from "./endpoint.ts";
 
 export { Endpoint } from "./endpoint.ts";
 
-type Env = { ENDPOINTS: DurableObjectNamespace<Endpoint>; MOCK_DOMAIN: string; DAILY_REQUESTS: number };
+type Env = { ENDPOINTS: DurableObjectNamespace<Endpoint>; MOCK_DOMAIN: string; MOCK_HOSTS: string; DAILY_REQUESTS: number };
 
 const MAX_REQUEST_BODY = 1_000_000;
 const MAX_UPSTREAM_BODY = 5_000_000;
@@ -103,7 +103,7 @@ async function mock(
 }
 
 async function proxy(target: string, path: string, url: URL, request: Request, bytes: Uint8Array, env: Env) {
-  const resolved = upstreamUrl(target, path, url.search, [url.hostname, env.MOCK_DOMAIN]);
+  const resolved = upstreamUrl(target, path, url.search, [url.hostname, env.MOCK_DOMAIN, ...env.MOCK_HOSTS.split(" ")]);
   if ("error" in resolved) {
     return { ...withBody(json(502, { error: resolved.error }), resolved.error), outcome: "proxy-error" };
   }
@@ -148,6 +148,9 @@ function finish(response: Response, request?: Request): Response {
   if (/html|svg|xml/i.test(type) && !/^(application|text)\/(soap\+)?xml\b/i.test(type)) {
     headers.set("content-type", "text/plain; charset=utf-8");
   }
+  const cookies = headers.getSetCookie();
+  headers.delete("set-cookie");
+  for (const c of cookies) headers.append("set-cookie", hostOnlyCookie(c));
   headers.set("x-content-type-options", "nosniff");
   headers.set("content-security-policy", "sandbox; default-src 'none'");
   if (!headers.has("access-control-allow-origin")) {

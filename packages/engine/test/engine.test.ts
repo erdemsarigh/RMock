@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { hostOnlyCookie,
   applyStateOps, configSchema, matchPath, matchRules, renderTemplate, ruleSchema, upstreamUrl,
   type RequestInfo,
 } from "../src/index.ts";
@@ -103,4 +103,10 @@ it("configSchema rejects duplicate ids and header injection", () => {
   const r = { id: "a", match: { path: "/" }, action: { type: "mock" } };
   expect(configSchema.safeParse({ rules: [r, r] }).success).toBe(false);
   expect(configSchema.safeParse({ rules: [{ ...r, action: { type: "mock", headers: { a: "x\r\ny: z" } } }] }).success).toBe(false);
+});
+
+it("a cookie loses its Domain attribute and nothing else", () => {
+  expect(hostOnlyCookie("a=1; Domain=.8ap.io; Path=/; Secure")).toBe("a=1; Path=/; Secure");
+  expect(hostOnlyCookie("a=domain;DOMAIN = x.io")).toBe("a=domain");
+  expect(hostOnlyCookie("a=1; Path=/domain=x")).toBe("a=1; Path=/domain=x");
 });

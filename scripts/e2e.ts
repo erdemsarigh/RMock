@@ -85,7 +85,7 @@ const config = {
     mock("hello", { method: "GET", path: "/hello/:name" }, { body: '{"hi":"{{ request.params.name }}"}' }),
     mock("count", { path: "/count" }, { body: "{{ state.hits }}" }, [{ key: "hits", op: "inc", value: 1 }]),
     mock("slow", { path: "/slow" }, { status: 503, delayMs: 400, body: "{}" }),
-    mock("html", { path: "/html" }, { headers: { "content-type": "text/html" }, body: "<script>1</script>" }),
+    mock("html", { path: "/html" }, { headers: { "content-type": "text/html", "set-cookie": "a=1; Domain=example.com; Path=/" }, body: "<script>1</script>" }),
     mock("paid", { method: "POST", path: "/pay", body: [{ key: "card.type", op: "equals", value: "visa" }] }, { status: 201, body: "{{ request.json.card.type }}" }),
     { id: "inner", match: { path: "/inner" }, action: { type: "proxy", target: "https://169.254.169.254" } },
     { id: "upstream", match: { path: "/liquidjs/*" }, action: { type: "proxy", target: UPSTREAM } },
@@ -135,6 +135,7 @@ assert.ok(performance.now() - t0 >= 400);
 const html = await fetch(`${url}/html`);
 assert.match(html.headers.get("content-type")!, /^text\/plain/);
 assert.match(html.headers.get("content-security-policy")!, /sandbox/);
+assert.deepEqual(html.headers.getSetCookie(), ["a=1; Path=/"], "a mock cannot set a cookie for the parent domain");
 
 const pay = (type: string) => fetch(`${url}/pay`, { method: "POST", body: JSON.stringify({ card: { type } }) });
 assert.equal(await (await pay("visa")).text(), "visa");

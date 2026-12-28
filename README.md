@@ -44,6 +44,8 @@ Worker'da yer almaz. Sağlayıcıya kaydedilecek dönüş adresi `<NEON_AUTH_URL
 `main` dalına her gönderim iki Worker'ı da Cloudflare Workers Builds ile dağıtır.
 Panelin adresi https://mock.8ap.io. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
 (Workers, Domains), dağıtım ayarlarında yer almaz. Adres değişirse Neon Auth'un güvenilen alan adlarına da eklenir.
+Mock adresleri https://mocksrv.8ap.io/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
+adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değiştirebilir. Eski `workers.dev` adresi de çalışır.
 `8ap.io` altındaki diğer kayıtlar başka uygulamalara aittir.
 
 `beehive-panel` şu secret değerlerini bekler:
@@ -55,7 +57,7 @@ Panelin adresi https://mock.8ap.io. Bu alan adı `beehive-panel` Worker'ına Clo
 | `DATABASE_URL` | Neon bağlantısı, yalnızca `migrations` içindeki tablolara yetkili rol |
 
 Kendi alan adında `ad.alanadi.com` biçimi için `apps/mock/wrangler.jsonc` içindeki `MOCK_DOMAIN`
-doldurulur ve joker rota eklenir. `workers.dev` üzerinde adresler `/m/<ad>/` biçimindedir.
+doldurulur ve joker rota eklenir. Boşken adresler `/m/<ad>/` biçimindedir.
 
 ## Şablonlar
 
