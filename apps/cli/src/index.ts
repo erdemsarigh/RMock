@@ -3,15 +3,15 @@ import { CLOSE, decodeRequest, encodeFrame, tokenEndpoint, type Hello } from "@b
 import WebSocket from "ws";
 import { callLocal, type Target } from "./local.ts";
 
-const USAGE = `Sends requests from your Mock endpoint to a service on this computer.
+const USAGE = `Sends requests from your RMock endpoint to a service on this computer.
 
-  node mock-tunnel.mjs --port 3000 --token <token>
+  node rmock-tunnel.mjs --port 3000 --token <token>
 
   -p, --port <port>    port of the local service
-  -t, --token <token>  tunnel token from the panel; MOCK_TUNNEL_TOKEN works too
+  -t, --token <token>  tunnel token from the panel; RMOCK_TUNNEL_TOKEN works too
   -h, --host <host>    host of the local service (default: localhost)
       --https          the local service speaks HTTPS
-      --server <url>   panel address (default: https://app.intercede.tech)
+      --server <url>   panel address (default: https://app.rmock.app)
       --help           show this text`;
 
 const PING_MS = 25_000;
@@ -27,10 +27,10 @@ function readOptions(): { target: Target; token: string; server: string } {
     values = parseArgs({
       options: {
         port: { type: "string", short: "p" },
-        token: { type: "string", short: "t", default: process.env.MOCK_TUNNEL_TOKEN ?? "" },
+        token: { type: "string", short: "t", default: process.env.RMOCK_TUNNEL_TOKEN ?? "" },
         host: { type: "string", short: "h", default: "localhost" },
         https: { type: "boolean", default: false },
-        server: { type: "string", default: "https://app.intercede.tech" },
+        server: { type: "string", default: "https://app.rmock.app" },
         help: { type: "boolean", default: false },
       },
     }).values;

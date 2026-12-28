@@ -1,4 +1,4 @@
-# Mock
+# RMock
 
 Kod yazmadan sahte API adresi oluşturma ve gelen istekleri canlı izleme. Kod adı Beehive: depo, Worker ve
 adreslerde bu ad geçer.
@@ -10,7 +10,7 @@ adreslerde bu ad geçer.
 | `packages/engine` | Kural şeması, eşleştirme, Liquid şablonları, proxy hedef denetimi |
 | `packages/openapi` | OpenAPI 3 ve Swagger 2 belgesinden kural üretimi, tarayıcıda çalışır |
 | `packages/tunnel` | Tünelin iki ucunun ortak mesaj biçimi ve token biçimi |
-| `apps/cli` | Yerel tünel aracı; panel tek dosya olarak `/mock-tunnel.mjs` adresinde sunar |
+| `apps/cli` | Yerel tünel aracı; panel tek dosya olarak `/rmock-tunnel.mjs` adresinde sunar |
 | `apps/mock` | `beehive-mock` Worker'ı ve endpoint başına bir Durable Object |
 | `apps/panel` | `beehive-panel` Worker'ı: React arayüzü, giriş, yönetim API'si ve tanıtım sayfası |
 | `apps/panel/migrations` | Neon tabloları, sırayla ve elle uygulanır |
@@ -44,13 +44,13 @@ Worker'da yer almaz. Sağlayıcıya kaydedilecek dönüş adresi `<NEON_AUTH_URL
 ## Dağıtım
 
 `main` dalına her gönderim iki Worker'ı da Cloudflare Workers Builds ile dağıtır.
-Panelin adresi https://app.intercede.tech. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
+Panelin adresi https://app.rmock.app. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
 (Workers, Domains), dağıtım ayarlarında yer almaz. Adres değişirse Neon Auth'un güvenilen alan adlarına da eklenir.
-Tanıtım sayfası https://www.intercede.tech adresindedir (`apps/panel/landing.html`). Aynı `beehive-panel` Worker'ı bu alan
-adında yalnızca sayfayı sunar, panel ve API orada açılmaz. `intercede.tech` buraya yönlenir (`apps/panel/worker/site.ts`). Yerelde
+Tanıtım sayfası https://www.rmock.app adresindedir (`apps/panel/landing.html`). Aynı `beehive-panel` Worker'ı bu alan
+adında yalnızca sayfayı sunar, panel ve API orada açılmaz. `rmock.app` buraya yönlenir (`apps/panel/worker/site.ts`). Yerelde
 http://localhost:8787/landing adresinde görünür. Sayfa İngilizcedir. Sayfadaki sınırlar aşağıdaki tabloyla aynı tutulmalıdır.
-`intercede.tech` adreslerine gelen e-postaları Cloudflare Email Routing iletir (Email, Email Routing). Davet talepleri `info@intercede.tech` adresine gelir.
-Mock adresleri https://mock.intercede.tech/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
+`rmock.app` adreslerine gelen e-postaları Cloudflare Email Routing iletir (Email, Email Routing). Davet talepleri `info@rmock.app` adresine gelir.
+Mock adresleri https://mock.rmock.app/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
 adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değiştirebilir. Eski `mock.8ap.io`, `mocksrv.8ap.io` ve `workers.dev` adresleri de çalışır.
 `8ap.io` altındaki diğer kayıtlar başka uygulamalara aittir.
 
@@ -70,11 +70,11 @@ doldurulur ve joker rota eklenir. Boşken adresler `/m/<ad>/` biçimindedir.
 Hiçbir kurala uymayan istekleri geliştiricinin bilgisayarındaki servise iletir. Panelde endpoint sayfasından açılır:
 
 ```sh
-curl -O https://app.intercede.tech/mock-tunnel.mjs
-node mock-tunnel.mjs --port 3000 --token <token>
+curl -O https://app.rmock.app/rmock-tunnel.mjs
+node rmock-tunnel.mjs --port 3000 --token <token>
 ```
 
-Yerelde denerken `--server http://localhost:8787` eklenir. Token `MOCK_TUNNEL_TOKEN` değişkeninden de okunur.
+Yerelde denerken `--server http://localhost:8787` eklenir. Token `RMOCK_TUNNEL_TOKEN` değişkeninden de okunur.
 
 - Sıra: kural, bağlı tünel, yedek adres. Tünel açık ama bağlı değilse ve yedek adres yoksa yanıt `502` olur.
 - Token endpoint adını taşır, Durable Object yalnızca özetini saklar. Yenilemek eski token'ı ve açık tüneli keser.
