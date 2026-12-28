@@ -1,6 +1,6 @@
 /** The public landing page, served by the same Worker on its own host names. */
-const SITE = "www.intercede.tech";
-const APEX = "intercede.tech";
+const SITE = "www.rmock.app";
+const APEX = "rmock.app";
 
 /** Returns null when the request is for the panel. */
 export async function site(url: URL, assets: Fetcher): Promise<Response | null> {

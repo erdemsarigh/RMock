@@ -10,7 +10,7 @@ type Call = (path: string, method?: string, body?: unknown) => Promise<Response>
 type Status = { enabled: boolean; connected: boolean };
 type Log = { path: string; outcome: string; responseBody: string; headers: Record<string, string> };
 
-const CLI = new URL("../apps/panel/dist/mock-tunnel.mjs", import.meta.url).pathname;
+const CLI = new URL("../apps/panel/dist/rmock-tunnel.mjs", import.meta.url).pathname;
 const SECRET = "webhook-secret";
 const sign = (body: Buffer) => createHmac("sha256", SECRET).update(body).digest("hex");
 
@@ -44,7 +44,7 @@ export async function checkTunnel(me: Call, other: Call, panel: string, cookie: 
   const port = (local.address() as AddressInfo).port;
 
   const start = (token: string, server = panel) => {
-    const child = spawn(process.execPath, [CLI, "--port", String(port), "--server", server], { env: { ...process.env, MOCK_TUNNEL_TOKEN: token } });
+    const child = spawn(process.execPath, [CLI, "--port", String(port), "--server", server], { env: { ...process.env, RMOCK_TUNNEL_TOKEN: token } });
     let output = "";
     child.stdout.on("data", (d) => { output += d; });
     child.stderr.on("data", (d) => { output += d; });

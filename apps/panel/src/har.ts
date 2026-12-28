@@ -18,7 +18,7 @@ export function toHar(entries: LogEntry[], url: string) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "Mock", version: "1" },
+      creator: { name: "RMock", version: "1" },
       entries: entries.map((e) => {
         const search = searchOf(e);
         const size = (text: string) => new TextEncoder().encode(text).byteLength;

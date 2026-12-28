@@ -20,7 +20,7 @@ export function App() {
     return () => removeEventListener("hashchange", onHash);
   }, []);
 
-  if (error) return <Card title="Mock"><p className="error" role="alert">{error}</p></Card>;
+  if (error) return <Card title="RMock"><p className="error" role="alert">{error}</p></Card>;
   if (me === undefined) return null;
   if (me === null) return <SignIn onDone={refresh} />;
   const leave = () => signOut().then(() => { location.hash = ""; setMe(null); }, (e) => setError(e.message));
@@ -103,7 +103,7 @@ function SignIn({ onDone }: { onDone: () => Promise<void> }) {
     }
   });
   return (
-    <Card title="Mock">
+    <Card title="RMock">
       <p>{sent
         ? <><b>{email}</b> adresine bir kod gönderdik. Gelmediyse istenmeyen klasörüne bak.</>
         : "Sahte API adresi oluştur, gelen istekleri canlı izle."}</p>
@@ -134,7 +134,7 @@ function Invite({ email, onDone, onLeave }: { email: string; onDone: () => Promi
   });
   return (
     <Card title="Davet kodunu gir">
-      <p>Mock şimdilik davetle açık. Kodu bir kez girmen yeterli. Giriş yapan: {email}</p>
+      <p>RMock şimdilik davetle açık. Kodu bir kez girmen yeterli. Giriş yapan: {email}</p>
       <form onSubmit={submit}>
         <label>Davet kodu<input required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" /></label>
         {problem}
@@ -159,7 +159,7 @@ function Home({ email, onLeave }: { email: string; onLeave: () => void }) {
   return (
     <main className="home">
       <header>
-        <h1>Mock</h1>
+        <h1>RMock</h1>
         <span className="muted">{email}</span>
         <button onClick={onLeave}>Çıkış</button>
       </header>

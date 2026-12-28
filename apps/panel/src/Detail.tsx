@@ -60,7 +60,7 @@ export function Detail({ entry: e, url, onRule, notice }: {
       </p>
       {e.changes?.includes("cookies") && <p className="note">Yanıttaki çerezler güvenlik için istemciye iletilmedi.</p>}
       {e.changes?.includes("html") && <p className="note">HTML yanıt güvenlik için düz metin olarak gönderildi.</p>}
-      {leaves && <p className="note">Bu yönlendirmeyi izleyen istemcinin sonraki isteği Mock'tan geçmez ve burada görünmez.</p>}
+      {leaves && <p className="note">Bu yönlendirmeyi izleyen istemcinin sonraki isteği RMock'tan geçmez ve burada görünmez.</p>}
       <h3>İstek</h3>
       {search && <Pairs value={[...new URLSearchParams(search)]} />}
       <Pairs value={Object.entries(e.headers)} />

@@ -22,7 +22,7 @@ export function Monitor({ url, value, tunneled, onSave }: { url: string; value: 
   const start = () => {
     const checked = upstreamUrl(target.trim(), "/", "", [new URL(url).hostname]);
     if ("error" in checked) {
-      return setMessage({ text: "Adres https:// ile başlayan, herkese açık bir alan adı olmalı. Mock adresi olamaz.", bad: true });
+      return setMessage({ text: "Adres https:// ile başlayan, herkese açık bir alan adı olmalı. RMock adresi olamaz.", bad: true });
     }
     void save({ fallbackTarget: target.trim(), fallbackDelayMs: Number(delay) }, "Kaydedildi. Yeni istekler bu adrese iletilir.");
   };
@@ -35,7 +35,7 @@ export function Monitor({ url, value, tunneled, onSave }: { url: string; value: 
       </div>
       <p className="muted">
         {active
-          ? <>Uygulamanda gerçek API'nin yerine <code>{url}</code> adresini kullan. Kurala uyan istekleri Mock yanıtlar, diğerleri gerçek API'ye gider.</>
+          ? <>Uygulamanda gerçek API'nin yerine <code>{url}</code> adresini kullan. Kurala uyan istekleri RMock yanıtlar, diğerleri gerçek API'ye gider.</>
           : "Kurala uymayan istekler gerçek API'ye iletilir. İstek ve yanıtın tamamını aşağıdaki listede görürsün."}
       </p>
       {active && tunneled && <p className="note">Yerel tünel bağlıyken bu istekler gerçek API yerine senin bilgisayarına gider.</p>}

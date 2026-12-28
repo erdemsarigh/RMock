@@ -24,8 +24,8 @@ export function Tunnel({ name, status, onStatus }: { name: string; status: Tunne
     onStatus({ enabled: false, connected: false });
   });
 
-  const download = `curl -O ${location.origin}/mock-tunnel.mjs`;
-  const start = `node mock-tunnel.mjs --port ${port || "3000"} --token ${token || "<token>"}`;
+  const download = `curl -O ${location.origin}/rmock-tunnel.mjs`;
+  const start = `node rmock-tunnel.mjs --port ${port || "3000"} --token ${token || "<token>"}`;
   return (
     <>
       <div className="bar">
