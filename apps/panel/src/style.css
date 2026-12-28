@@ -22,3 +22,9 @@ pre { margin: 0; padding: .6rem; border: 1px solid var(--line); border-radius: 6
 .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .good { color: light-dark(#1b6e3c, #7ddc9a); } .bad { color: light-dark(#b3261e, #ff8a80); }
 .detail { padding: .7rem; } .empty { color: var(--muted); }
 .rule { border: 1px solid var(--line); border-radius: 8px; padding: .7rem; margin: 0; display: grid; gap: .6rem; min-width: 0; } .grow { flex: 1; min-width: 8rem; }
+.kind { font-size: .85rem; color: var(--muted); min-width: 8.5rem; } .add { justify-self: start; } .inline { display: flex; align-items: center; gap: .5rem; }
+button.danger { background: light-dark(#b3261e, #ff8a80); border-color: transparent; color: light-dark(#fff, #171614); font-weight: 600; }
+.confirm { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; padding: .8rem 1rem; border-bottom: 1px solid var(--line); background: var(--panel); } .confirm p { margin: 0; flex: 1 1 18rem; }
+.home { max-width: 40rem; margin: 0 auto; padding: 2rem 1rem; display: grid; gap: 1.2rem; } .home header { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; } .home h1 { margin-right: auto; } .home form { display: flex; gap: .5rem; align-items: end; } .home form label { flex: 1; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; } .list button { width: 100%; display: flex; justify-content: space-between; align-items: baseline; padding: .7rem .9rem; text-align: left; }
+.row input[type="number"] { width: 6.5rem; }

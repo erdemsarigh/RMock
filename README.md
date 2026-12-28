@@ -1,6 +1,7 @@
-# Beehive
+# Mock
 
-Kod yazmadan sahte API adresi oluşturma ve gelen istekleri canlı izleme. Bu depo teknik deneme aşamasındadır.
+Kod yazmadan sahte API adresi oluşturma ve gelen istekleri canlı izleme. Kod adı Beehive: depo, Worker ve
+adreslerde bu ad geçer.
 
 ## Yapı
 
@@ -8,7 +9,8 @@ Kod yazmadan sahte API adresi oluşturma ve gelen istekleri canlı izleme. Bu de
 | --- | --- |
 | `packages/engine` | Kural şeması, eşleştirme, Liquid şablonları, proxy hedef denetimi |
 | `apps/mock` | `beehive-mock` Worker'ı ve endpoint başına bir Durable Object |
-| `apps/panel` | `beehive-panel` Worker'ı: React arayüzü ve yönetim API'si |
+| `apps/panel` | `beehive-panel` Worker'ı: React arayüzü, giriş ve yönetim API'si |
+| `apps/panel/migrations` | Neon tabloları, sırayla ve elle uygulanır |
 
 Mock trafiği ve panel ayrı adreslerde çalışır, böylece mock içeriği panelin verilerine erişemez.
 
@@ -16,24 +18,33 @@ Mock trafiği ve panel ayrı adreslerde çalışır, böylece mock içeriği pan
 
 ```sh
 npm install
-echo 'CREATE_KEY=local-dev-key' > apps/panel/.dev.vars
-npm run dev:mock    # http://localhost:8788
+cp apps/panel/.dev.vars.example apps/panel/.dev.vars
+npm run dev:neon    # Neon'un yerel yedeği; giriş kodu her zaman 123456
+npm run dev:mock    # http://localhost:8788, ayrı terminalde
 npm run dev:panel   # http://localhost:8787, ayrı terminalde
-CREATE_KEY=local-dev-key npm run e2e
+npm run e2e
 ```
 
 `npm test` kural motorunun testlerini, `npm run typecheck` tip denetimini çalıştırır.
+Yerel davet kodu `local-invite`.
+
+## Giriş ve yetki
+
+Giriş, e-postaya gelen kodla yapılır. Kullanıcıları ve oturumları Neon'un yönetilen giriş hizmeti
+tutar. Endpoint açmak için bir kez davet kodu gerekir. Her endpoint tek bir kullanıcıya aittir;
+sahipliği panel Worker'ı denetler, Durable Object çağırana güvenir.
 
 ## Dağıtım
 
-`beehive-mock` önce dağıtılmalıdır, çünkü panel onun Durable Object'ine bağlanır.
+`main` dalına her gönderim iki Worker'ı da Cloudflare Workers Builds ile dağıtır.
+`beehive-panel` şu secret değerlerini bekler:
 
-```sh
-npm run deploy
-npx wrangler secret put CREATE_KEY -c apps/panel/wrangler.jsonc
-```
+| Ad | İçerik |
+| --- | --- |
+| `CREATE_KEY` | Davet kodu |
+| `SESSION_SECRET` | Oturum çerezinin imzası, rastgele ve uzun |
+| `DATABASE_URL` | Neon bağlantısı, yalnızca `endpoint` ve `beta_access` tablolarına yetkili rol |
 
-`CREATE_KEY` olmadan yeni endpoint oluşturulamaz. `MOCK_URL` panelde gösterilen adrestir.
 Kendi alan adında `ad.alanadi.com` biçimi için `apps/mock/wrangler.jsonc` içindeki `MOCK_DOMAIN`
 doldurulur ve joker rota eklenir. `workers.dev` üzerinde adresler `/m/<ad>/` biçimindedir.
 
@@ -47,4 +58,4 @@ Yanıt gövdesi Liquid ile işlenir:
 
 ## Şimdilik olmayanlar
 
-Kullanıcı hesapları, ekipler, faturalama, OpenAPI içe aktarma ve AI ile kural üretimi.
+Ekipler, faturalama, API anahtarları, OpenAPI içe aktarma ve AI ile kural üretimi.

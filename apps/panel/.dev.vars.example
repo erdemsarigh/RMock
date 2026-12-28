@@ -1,0 +1,6 @@
+CREATE_KEY=local-invite
+SESSION_SECRET=local-session-secret
+DATABASE_URL=postgresql://app:app@db.localhost/app
+DATABASE_HTTP_URL=http://localhost:8790/sql
+NEON_AUTH_URL=http://localhost:8790/auth
+MOCK_URL=http://localhost:8788/m/{name}

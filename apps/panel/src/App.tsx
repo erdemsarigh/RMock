@@ -1,79 +1,149 @@
-import { useState, type FormEvent } from "react";
-import { createEndpoint, loadConfig, type Session } from "./api.ts";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  createEndpoint, listEndpoints, loadMe, redeemInvite, sendCode, signIn, signOut, type Endpoint, type Me,
+} from "./api.ts";
 import { Dashboard } from "./Dashboard.tsx";
 
-const STORE = "beehive.session";
-
-function stored(): Session | null {
-  try {
-    return JSON.parse(localStorage.getItem(STORE) ?? "null");
-  } catch {
-    return null;
-  }
-}
+/** The open endpoint lives in the address (#/ad), so reload and back work. */
+const fromHash = () => /^#\/([a-z0-9-]+)$/.exec(location.hash)?.[1] ?? null;
 
 export function App() {
-  const [session, setSession] = useState(stored);
-  const enter = (s: Session | null) => {
-    if (s) localStorage.setItem(STORE, JSON.stringify(s));
-    else localStorage.removeItem(STORE);
-    setSession(s);
-  };
-  return session
-    ? <Dashboard key={session.name} session={session} onLeave={() => enter(null)} />
-    : <Welcome onEnter={enter} />;
+  const [me, setMe] = useState<Me | null | undefined>();
+  const [error, setError] = useState("");
+  const [open, setOpen] = useState(fromHash);
+
+  const refresh = () => loadMe().then(setMe, (e) => setError(e.message));
+  useEffect(() => {
+    refresh();
+    const onHash = () => setOpen(fromHash());
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
+
+  if (error) return <Card title="Mock"><p className="error" role="alert">{error}</p></Card>;
+  if (me === undefined) return null;
+  if (me === null) return <SignIn onDone={refresh} />;
+  const leave = () => signOut().then(() => { location.hash = ""; setMe(null); }, (e) => setError(e.message));
+  if (!me.access) return <Invite email={me.email} onDone={refresh} onLeave={leave} />;
+  if (open) return <Dashboard key={open} name={open} onLeave={() => { location.hash = ""; }} />;
+  return <Home email={me.email} onLeave={leave} />;
 }
 
-function Welcome({ onEnter }: { onEnter: (s: Session) => void }) {
-  const [mode, setMode] = useState<"create" | "open">("create");
-  const [name, setName] = useState("");
-  const [secret, setSecret] = useState("");
-  const [error, setError] = useState("");
-  const [created, setCreated] = useState<Session | null>(null);
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return <main className="welcome"><h1>{title}</h1>{children}</main>;
+}
 
+/** Runs a submit handler, holding the button while it works and showing what went wrong. */
+function useSubmit(action: () => Promise<unknown>) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setBusy(true);
     setError("");
     try {
-      if (mode === "create") setCreated(await createEndpoint(name, secret));
-      else {
-        const session = { name, key: secret };
-        await loadConfig(session);
-        onEnter(session);
-      }
+      await action();
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
+  return { busy, submit, problem: error && <p className="error" role="alert">{error}</p> };
+}
 
-  if (created) {
-    return (
-      <main className="welcome">
-        <h1>{created.name} hazır</h1>
-        <p>Bu anahtar yalnızca şimdi gösterilir. Endpoint'i başka bir tarayıcıda açmak için sakla.</p>
-        <code className="key">{created.key}</code>
-        <button className="primary" onClick={() => onEnter(created)}>Panele geç</button>
-      </main>
-    );
-  }
+function SignIn({ onDone }: { onDone: () => Promise<void> }) {
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const { busy, submit, problem } = useSubmit(async () => {
+    if (sent) {
+      await signIn(email, code);
+      await onDone();
+    } else {
+      await sendCode(email);
+      setSent(true);
+    }
+  });
   return (
-    <main className="welcome">
-      <h1>Beehive</h1>
-      <p>Sahte API adresi oluştur, gelen istekleri canlı izle.</p>
-      <div className="tabs">
-        <button aria-pressed={mode === "create"} onClick={() => setMode("create")}>Yeni endpoint</button>
-        <button aria-pressed={mode === "open"} onClick={() => setMode("open")}>Var olanı aç</button>
-      </div>
+    <Card title="Mock">
+      <p>{sent
+        ? <><b>{email}</b> adresine bir kod gönderdik. Gelmediyse istenmeyen klasörüne bak.</>
+        : "Sahte API adresi oluştur, gelen istekleri canlı izle. Giriş için e-posta adresine kod göndeririz."}</p>
       <form onSubmit={submit}>
-        <label>Ad
-          <input required value={name} onChange={(e) => setName(e.target.value.toLowerCase())} placeholder="odeme-test" />
-        </label>
-        <label>{mode === "create" ? "Oluşturma anahtarı" : "Endpoint anahtarı"}
-          <input required type="password" value={secret} onChange={(e) => setSecret(e.target.value)} />
-        </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary">{mode === "create" ? "Oluştur" : "Aç"}</button>
+        {sent ? (
+          <label>Kod
+            <input key="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
+          </label>
+        ) : (
+          <label>E-posta
+            <input key="email" required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+        )}
+        {problem}
+        <button className="primary" disabled={busy}>{sent ? "Giriş yap" : "Kod gönder"}</button>
+        {sent && <button type="button" onClick={() => { setSent(false); setCode(""); }}>Başka e-posta kullan</button>}
       </form>
+    </Card>
+  );
+}
+
+function Invite({ email, onDone, onLeave }: { email: string; onDone: () => Promise<void>; onLeave: () => void }) {
+  const [code, setCode] = useState("");
+  const { busy, submit, problem } = useSubmit(async () => {
+    await redeemInvite(code);
+    await onDone();
+  });
+  return (
+    <Card title="Davet kodunu gir">
+      <p>Mock şimdilik davetle açık. Kodu bir kez girmen yeterli. Giriş yapan: {email}</p>
+      <form onSubmit={submit}>
+        <label>Davet kodu<input required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" /></label>
+        {problem}
+        <button className="primary" disabled={busy}>Devam et</button>
+        <button type="button" onClick={onLeave}>Çıkış</button>
+      </form>
+    </Card>
+  );
+}
+
+function Home({ email, onLeave }: { email: string; onLeave: () => void }) {
+  const [endpoints, setEndpoints] = useState<Endpoint[] | null>(null);
+  const [error, setError] = useState("");
+  const [name, setName] = useState("");
+  const { busy, submit, problem } = useSubmit(async () => {
+    await createEndpoint(name);
+    location.hash = `#/${name}`;
+  });
+  useEffect(() => {
+    listEndpoints().then((r) => setEndpoints(r.endpoints), (e) => setError(e.message));
+  }, []);
+  return (
+    <main className="home">
+      <header>
+        <h1>Mock</h1>
+        <span className="muted">{email}</span>
+        <button onClick={onLeave}>Çıkış</button>
+      </header>
+      <form onSubmit={submit}>
+        <label>Yeni endpoint adı
+          <input required minLength={3} maxLength={32} placeholder="odeme-test" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
+        </label>
+        <button className="primary" disabled={busy}>Oluştur</button>
+      </form>
+      {problem}
+      {error && <p className="error" role="alert">{error}</p>}
+      {endpoints?.length === 0 && <p className="empty">Henüz endpoint'in yok. Yukarıdan bir ad vererek başla.</p>}
+      <ul className="list">
+        {endpoints?.map((e) => (
+          <li key={e.name}>
+            <button onClick={() => { location.hash = `#/${e.name}`; }}>
+              <b>{e.name}</b>
+              <span className="muted">{new Date(e.created_at).toLocaleDateString("tr")}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }

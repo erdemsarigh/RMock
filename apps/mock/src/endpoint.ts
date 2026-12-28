@@ -33,35 +33,43 @@ export type SaveResult = { ok: true; config: EndpointConfig } | { ok: false; err
 
 const EMPTY: EndpointConfig = { rules: [], fallbackTarget: null };
 
-/** One instance per endpoint: owns its published rules, state, request log and live viewers. */
+/**
+ * One instance per endpoint: owns its published rules, state, request log and live viewers.
+ * It trusts its callers: the panel Worker checks who owns the endpoint before calling it.
+ */
 export class Endpoint extends DurableObject {
   private config: EndpointConfig = EMPTY;
   private state: State = {};
-  private keyHash: string | null = null;
+  private active = false;
   private windowStart = 0;
   private windowCount = 0;
 
   constructor(ctx: DurableObjectState, env: unknown) {
     super(ctx, env as never);
     ctx.blockConcurrencyWhile(async () => {
-      this.keyHash = (await ctx.storage.get<string>("keyHash")) ?? null;
-      if (!this.keyHash) return;
+      this.active = (await ctx.storage.get<boolean>("active")) ?? false;
+      if (!this.active) return;
       this.config = (await ctx.storage.get<EndpointConfig>("config")) ?? EMPTY;
       this.state = (await ctx.storage.get<State>("state")) ?? {};
     });
   }
 
   /** Returns false when the name is taken. */
-  async create(keyHash: string): Promise<boolean> {
-    if (this.keyHash) return false;
+  async create(): Promise<boolean> {
+    if (this.active) return false;
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, entry TEXT NOT NULL)");
-    this.keyHash = keyHash;
-    await this.ctx.storage.put("keyHash", keyHash);
+    this.active = true;
+    await this.ctx.storage.put("active", true);
     return true;
   }
 
-  authorize(keyHash: string): boolean {
-    return this.keyHash !== null && this.keyHash === keyHash;
+  /** Erases everything, so the name can be used again from scratch. */
+  async destroy(): Promise<void> {
+    this.active = false;
+    this.config = EMPTY;
+    this.state = {};
+    for (const ws of this.ctx.getWebSockets()) ws.close(4404, "endpoint deleted");
+    await this.ctx.storage.deleteAll();
   }
 
   getConfig(): { config: EndpointConfig; state: State } {
@@ -69,6 +77,7 @@ export class Endpoint extends DurableObject {
   }
 
   async saveConfig(input: unknown): Promise<SaveResult> {
+    if (!this.active) return { ok: false, errors: ["endpoint not found"] };
     const parsed = configSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) };
@@ -80,7 +89,7 @@ export class Endpoint extends DurableObject {
 
   /** Picks the rule and applies its state changes. Runs without awaiting, so counters stay exact. */
   decide(req: RequestInfo): Decision {
-    if (!this.keyHash) return { kind: "missing" };
+    if (!this.active) return { kind: "missing" };
     const now = Date.now();
     if (now - this.windowStart > 60_000) {
       this.windowStart = now;
@@ -102,7 +111,7 @@ export class Endpoint extends DurableObject {
   }
 
   record(entry: Omit<LogEntry, "id">): void {
-    if (!this.keyHash) return;
+    if (!this.active) return;
     const sql = this.ctx.storage.sql;
     const { id } = sql
       .exec<{ id: number }>("INSERT INTO requests (entry) VALUES (?) RETURNING id", JSON.stringify(entry))
@@ -119,6 +128,7 @@ export class Endpoint extends DurableObject {
   }
 
   listRequests(limit = 100): LogEntry[] {
+    if (!this.active) return [];
     return this.ctx.storage.sql
       .exec<{ id: number; entry: string }>("SELECT id, entry FROM requests ORDER BY id DESC LIMIT ?", limit)
       .toArray()
@@ -126,24 +136,21 @@ export class Endpoint extends DurableObject {
   }
 
   clearRequests(): void {
-    this.ctx.storage.sql.exec("DELETE FROM requests");
+    if (this.active) this.ctx.storage.sql.exec("DELETE FROM requests");
   }
 
   async resetState(): Promise<void> {
+    if (!this.active) return;
     this.state = {};
     await this.ctx.storage.put("state", {});
   }
 
-  /** Live viewers only. The caller has already checked the key. */
+  /** Live viewers only. */
   override async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("expected websocket", { status: 426 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    return new Response(null, {
-      status: 101,
-      webSocket: client,
-      headers: { "Sec-WebSocket-Protocol": "beehive" },
-    });
+    return new Response(null, { status: 101, webSocket: client });
   }
 
   override webSocketMessage(): void {}

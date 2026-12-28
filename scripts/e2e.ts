@@ -1,25 +1,54 @@
 /**
- * End-to-end check against running Workers, local or deployed.
- *   PANEL_URL=http://localhost:8787 CREATE_KEY=... npm run e2e
+ * End-to-end check against the Workers running locally with scripts/fake-neon.ts.
  */
 import assert from "node:assert/strict";
 
-const PANEL = process.env.PANEL_URL ?? "http://localhost:8787";
-const CREATE_KEY = process.env.CREATE_KEY ?? "";
+const PANEL = "http://localhost:8787";
 const UPSTREAM = process.env.UPSTREAM_URL ?? "https://registry.npmjs.org";
-const name = `e2e-${Date.now().toString(36)}`;
+const run = Date.now().toString(36);
+const name = `e2e-${run}`;
 
-const post = (path: string, body: unknown) => fetch(PANEL + path, { method: "POST", body: JSON.stringify(body) });
+/** Calls the panel the way a browser on the panel's own origin would. */
+function client(cookie = "", origin = PANEL) {
+  return (path: string, method = "GET", body?: unknown) =>
+    fetch(PANEL + path, { method, headers: { origin, cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+const guest = client();
+async function signIn(email: string): Promise<string> {
+  assert.equal((await guest("/api/auth/code", "POST", { email })).status, 200);
+  const res = await guest("/api/auth/sign-in", "POST", { email, code: "123456" });
+  assert.equal(res.status, 200, await res.clone().text());
+  const header = res.headers.getSetCookie()[0]!;
+  assert.match(header, /^__Host-.*HttpOnly; Secure; SameSite=Lax$/);
+  return header.split(";")[0]!;
+}
 
-assert.equal((await post("/api/endpoints", { name, createKey: "wrong" })).status, 403);
-const created = await post("/api/endpoints", { name, createKey: CREATE_KEY });
-assert.equal(created.status, 201, await created.clone().text());
-const { key } = await created.json() as { key: string };
-assert.equal((await post("/api/endpoints", { name, createKey: CREATE_KEY })).status, 409);
+// Accounts: codes, invites, forged cookies and foreign origins.
+assert.equal((await guest("/api/me")).status, 401);
+assert.equal((await guest("/api/auth/sign-in", "POST", { email: `a-${run}@example.com`, code: "000000" })).status, 401);
+const cookie = await signIn(`a-${run}@example.com`);
+const me = client(cookie);
+assert.deepEqual(await (await me("/api/me")).json(), { email: `a-${run}@example.com`, access: false });
+assert.equal((await me("/api/endpoints", "POST", { name })).status, 403);
+assert.equal((await me("/api/access", "POST", { code: "wrong" })).status, 403);
+assert.equal((await me("/api/access", "POST", { code: "local-invite" })).status, 200);
+assert.equal((await client(cookie.split("~")[0])("/api/me")).status, 401, "accepted an unsigned session");
+assert.equal((await client(`${cookie.slice(0, -1)}x`)("/api/me")).status, 401, "accepted a forged signature");
+assert.equal((await client(cookie, "http://localhost:8788")("/api/endpoints", "POST", { name })).status, 403);
 
-const api = (what: string, init: RequestInit = {}, k = key) =>
-  fetch(`${PANEL}/api/endpoints/${name}/${what}`, { ...init, headers: { authorization: `Bearer ${k}` } });
-assert.equal((await api("config", {}, "nope")).status, 401);
+// Endpoints belong to the account that made them.
+assert.equal((await me("/api/endpoints", "POST", { name: "Bad Name" })).status, 400);
+assert.equal((await me("/api/endpoints", "POST", { name })).status, 201);
+assert.equal((await me("/api/endpoints", "POST", { name })).status, 409);
+const otherCookie = await signIn(`b-${run}@example.com`);
+const other = client(otherCookie);
+await other("/api/access", "POST", { code: "local-invite" });
+assert.deepEqual(await (await other("/api/endpoints")).json(), { endpoints: [] });
+for (const [path, method] of [["/config", "GET"], ["/config", "PUT"], ["/requests", "GET"], ["/state", "DELETE"], ["", "DELETE"]]) {
+  assert.equal((await other(`/api/endpoints/${name}${path}`, method, method === "PUT" ? {} : undefined)).status, 404, `${method} ${path}`);
+}
+
+const api = (what: string, method = "GET", body?: unknown) => me(`/api/endpoints/${name}/${what}`, method, body);
 const { url } = await (await api("config")).json() as { url: string };
 
 const mock = (id: string, match: object, action: object, state: object[] = []) =>
@@ -35,19 +64,20 @@ const config = {
     { id: "upstream", match: { path: "/liquidjs/*" }, action: { type: "proxy", target: UPSTREAM } },
   ],
 };
-const saved = await api("config", { method: "PUT", body: JSON.stringify(config) });
+const saved = await api("config", "PUT", config);
 assert.equal(saved.status, 200, await saved.clone().text());
-assert.equal((await api("config", { method: "PUT", body: '{"rules":[{"id":"x"}]}' })).status, 400);
+assert.equal((await api("config", "PUT", { rules: [{ id: "x" }] })).status, 400);
 
-// Live stream: a wrong key is refused, the right one receives each request.
-const wsUrl = `${PANEL.replace(/^http/, "ws")}/api/endpoints/${name}/live`;
-await new Promise<void>((ok, bad) => {
-  const ws = new WebSocket(wsUrl, ["beehive", "wrong"]);
-  ws.onopen = () => bad(new Error("a wrong key opened the live stream"));
-  ws.onerror = () => ok();
+// Live stream: only the owner, and only from the panel's own origin.
+const connect = (headers: Record<string, string>) => new Promise<WebSocket>((ok, bad) => {
+  // Node's WebSocket takes headers as an extension of the standard constructor.
+  const ws = new WebSocket(`${PANEL.replace("http", "ws")}/api/endpoints/${name}/live`, { headers } as never);
+  ws.onopen = () => ok(ws);
+  ws.onerror = () => bad(new Error("refused"));
 });
-const ws = new WebSocket(wsUrl, ["beehive", key]);
-await new Promise((ok, bad) => { ws.onopen = ok; ws.onerror = bad; });
+await assert.rejects(connect({ origin: PANEL, cookie: otherCookie }));
+await assert.rejects(connect({ origin: "http://localhost:8788", cookie }));
+const ws = await connect({ origin: PANEL, cookie });
 const seen = new Map<string, number>();
 ws.onmessage = (e) => { seen.set(JSON.parse(e.data).entry.path, performance.now()); };
 
@@ -92,11 +122,24 @@ for (let i = 0; i < 20; i++) {
   }
   liveTimes.push(seen.get(path)! - start);
 }
-ws.close();
 const { requests } = await (await api("requests")).json() as { requests: { path: string; headers: Record<string, string> }[] };
 assert.equal(requests.find((r) => r.path === "/hello/Ada")!.headers.authorization, "•••");
-assert.equal((await api("requests", { method: "DELETE" })).status, 204);
+assert.equal((await api("requests", "DELETE")).status, 204);
 assert.equal(((await (await api("requests")).json()) as { requests: unknown[] }).requests.length, 0);
+
+// Deleting closes viewers, erases data and frees the name.
+const closed = new Promise<number>((ok) => { ws.onclose = (e) => ok(e.code); });
+assert.equal((await me(`/api/endpoints/${name}`, "DELETE")).status, 204);
+assert.equal(await closed, 4404);
+assert.equal((await fetch(`${url}/hello/x`)).status, 404);
+assert.equal((await api("config")).status, 404);
+assert.equal((await other("/api/endpoints", "POST", { name })).status, 201);
+const reused = await (await other(`/api/endpoints/${name}/config`)).json() as { config: { rules: unknown[] }; state: object };
+assert.deepEqual([reused.config.rules, reused.state], [[], {}], "old data survived deletion");
+
+const out = await me("/api/auth/sign-out", "POST");
+assert.match(out.headers.getSetCookie()[0]!, /Max-Age=0/);
+assert.equal((await me("/api/me")).status, 401);
 
 const stat = (xs: number[]) => { xs.sort((a, b) => a - b); return `median ${xs[10]!.toFixed(0)} ms, max ${xs[19]!.toFixed(0)} ms`; };
 console.log(`mock response: ${stat(times)}\nseen in panel: ${stat(liveTimes)}\nall checks passed`);

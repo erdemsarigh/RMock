@@ -1,6 +1,7 @@
 import type { EndpointConfig, State } from "@bee/engine";
 
-export type Session = { name: string; key: string };
+export type Me = { email: string; access: boolean };
+export type Endpoint = { name: string; created_at: string };
 export type LogEntry = {
   id: number; at: number; method: string; path: string;
   query: Record<string, string>; headers: Record<string, string>; body: string;
@@ -8,42 +9,56 @@ export type LogEntry = {
 };
 export type Loaded = { config: EndpointConfig; state: State; url: string };
 
-async function call<T>(path: string, init: RequestInit = {}, key?: string): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (key) headers.set("authorization", `Bearer ${key}`);
-  if (init.body) headers.set("content-type", "application/json");
-  const res = await fetch(path, { ...init, headers });
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api/${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   const data = res.status === 204 ? undefined : await res.json().catch(() => undefined);
-  if (!res.ok) throw new Error(data?.errors?.join("\n") ?? data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new Error(data?.errors?.join("\n") ?? data?.error ?? `Sunucu hatası (${res.status})`);
   return data as T;
 }
 
-const at = (s: Session, what: string) => `/api/endpoints/${s.name}/${what}`;
+/** Null when nobody is signed in. */
+export async function loadMe(): Promise<Me | null> {
+  const res = await fetch("/api/me");
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
+  return res.json();
+}
+export const sendCode = (email: string) => call<void>("POST", "auth/code", { email });
+export const signIn = (email: string, code: string) => call<void>("POST", "auth/sign-in", { email, code });
+export const signOut = () => call<void>("POST", "auth/sign-out");
+export const redeemInvite = (code: string) => call<void>("POST", "access", { code });
 
-export const createEndpoint = (name: string, createKey: string) =>
-  call<Session>("/api/endpoints", { method: "POST", body: JSON.stringify({ name, createKey }) });
-export const loadConfig = (s: Session) => call<Loaded>(at(s, "config"), {}, s.key);
-export const saveConfig = (s: Session, config: EndpointConfig) =>
-  call<{ config: EndpointConfig }>(at(s, "config"), { method: "PUT", body: JSON.stringify(config) }, s.key);
-export const listRequests = (s: Session) => call<{ requests: LogEntry[] }>(at(s, "requests"), {}, s.key);
-export const clearRequests = (s: Session) => call<void>(at(s, "requests"), { method: "DELETE" }, s.key);
-export const resetState = (s: Session) => call<void>(at(s, "state"), { method: "DELETE" }, s.key);
+export const listEndpoints = () => call<{ endpoints: Endpoint[] }>("GET", "endpoints");
+export const createEndpoint = (name: string) => call<{ name: string }>("POST", "endpoints", { name });
+export const deleteEndpoint = (name: string) => call<void>("DELETE", `endpoints/${name}`);
+export const loadConfig = (name: string) => call<Loaded>("GET", `endpoints/${name}/config`);
+export const saveConfig = (name: string, config: EndpointConfig) =>
+  call<{ config: EndpointConfig }>("PUT", `endpoints/${name}/config`, config);
+export const listRequests = (name: string) => call<{ requests: LogEntry[] }>("GET", `endpoints/${name}/requests`);
+export const clearRequests = (name: string) => call<void>("DELETE", `endpoints/${name}/requests`);
+export const resetState = (name: string) => call<void>("DELETE", `endpoints/${name}/state`);
+
+const ENDPOINT_DELETED = 4404;
 
 /** Keeps a live connection open, reconnecting with growing delays. Returns a stop function. */
-export function watch(s: Session, onEntry: (e: LogEntry) => void, onStatus: (live: boolean) => void): () => void {
+export function watch(name: string, onEntry: (e: LogEntry) => void, onStatus: (live: boolean) => void): () => void {
   let stopped = false;
   let attempt = 0;
   let ws: WebSocket;
   let timer: ReturnType<typeof setTimeout>;
   const connect = () => {
-    ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}${at(s, "live")}`, ["beehive", s.key]);
+    ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/endpoints/${name}/live`);
     ws.onopen = () => {
       attempt = 0;
       onStatus(true);
     };
     ws.onmessage = (e) => onEntry(JSON.parse(e.data).entry);
-    ws.onclose = () => {
-      if (stopped) return;
+    ws.onclose = (e) => {
+      if (stopped || e.code === ENDPOINT_DELETED) return;
       onStatus(false);
       timer = setTimeout(connect, Math.min(1000 * 2 ** attempt++, 30_000));
     };

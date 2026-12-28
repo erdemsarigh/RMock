@@ -1,4 +1,4 @@
-import type { EndpointConfig, Rule } from "@bee/engine";
+import type { Condition, EndpointConfig, Rule, StateOp } from "@bee/engine";
 import { useState } from "react";
 
 const METHODS = ["ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
@@ -82,7 +82,6 @@ function RuleCard({ rule, onChange, onUp, onDown, onDelete }: {
   rule: Rule; onChange: (r: Rule) => void; onUp?: () => void; onDown?: () => void; onDelete: () => void;
 }) {
   const { match, action } = rule;
-  const extra = match.query.length + match.headers.length + match.body.length + rule.state.length;
   return (
     <fieldset className="rule">
       <div className="row">
@@ -95,6 +94,15 @@ function RuleCard({ rule, onChange, onUp, onDown, onDelete }: {
         <button aria-label="Aşağı taşı" disabled={!onDown} onClick={onDown}>↓</button>
         <button onClick={onDelete}>Sil</button>
       </div>
+      <label className="inline">Yanıt
+        <select value={action.type} onChange={(e) => onChange({
+          ...rule,
+          action: e.target.value === "proxy" ? { type: "proxy", target: "https://" } : newRule().action,
+        })}>
+          <option value="mock">Hazır yanıt</option>
+          <option value="proxy">Gerçek API'ye ilet</option>
+        </select>
+      </label>
       {action.type === "mock" ? (
         <>
           <div className="row">
@@ -113,7 +121,79 @@ function RuleCard({ rule, onChange, onUp, onDown, onDelete }: {
           <input value={action.target} onChange={(e) => onChange({ ...rule, action: { ...action, target: e.target.value } })} />
         </label>
       )}
-      {extra > 0 && <p className="muted">{extra} ek koşul veya durum işlemi var, JSON görünümünde düzenlenir.</p>}
+      {SOURCES.map(({ field, title, hint }) => (
+        <Conditions key={field} title={title} hint={hint} value={match[field]}
+          onChange={(v) => onChange({ ...rule, match: { ...match, [field]: v } })} />
+      ))}
+      <StateOps value={rule.state} onChange={(state) => onChange({ ...rule, state })} />
+      <AddMenu rule={rule} onChange={onChange} />
     </fieldset>
   );
+}
+
+const SOURCES = [
+  { field: "query", title: "Sorgu parametresi", hint: "sayfa" },
+  { field: "headers", title: "Başlık", hint: "x-tenant" },
+  { field: "body", title: "JSON gövde alanı", hint: "user.id" },
+] as const;
+
+const OPS: Record<Condition["op"], string> = { equals: "eşittir", contains: "içerir", exists: "var", absent: "yok" };
+const STATE_OPS: Record<StateOp["op"], string> = { inc: "artır", set: "ata", reset: "sıfırla" };
+
+function AddMenu({ rule, onChange }: { rule: Rule; onChange: (r: Rule) => void }) {
+  const add = (what: string) => {
+    if (what === "state") return onChange({ ...rule, state: [...rule.state, { key: "sayac", op: "inc", value: 1 }] });
+    const field = what as (typeof SOURCES)[number]["field"];
+    const empty: Condition = { key: "", op: "equals", value: "" };
+    onChange({ ...rule, match: { ...rule.match, [field]: [...rule.match[field], empty] } });
+  };
+  return (
+    <select className="add" aria-label="Koşul veya işlem ekle" value="" onChange={(e) => add(e.target.value)}>
+      <option value="" disabled>+ Koşul veya işlem ekle</option>
+      {SOURCES.map((s) => <option key={s.field} value={s.field}>{s.title} koşulu</option>)}
+      <option value="state">Durum işlemi (sayaç, değer)</option>
+    </select>
+  );
+}
+
+function Conditions({ title, hint, value, onChange }: {
+  title: string; hint: string; value: Condition[]; onChange: (v: Condition[]) => void;
+}) {
+  const set = (i: number, patch: Partial<Condition>) => onChange(value.map((c, j) => (i === j ? { ...c, ...patch } : c)));
+  return value.map((c, i) => (
+    <div className="row" key={i} role="group" aria-label={`${title} koşulu`}>
+      <span className="kind">{title}</span>
+      <input className="grow" aria-label="Alan" placeholder={hint} value={c.key} onChange={(e) => set(i, { key: e.target.value })} />
+      <select aria-label="Karşılaştırma" value={c.op} onChange={(e) => set(i, { op: e.target.value as Condition["op"] })}>
+        {Object.entries(OPS).map(([op, label]) => <option key={op} value={op}>{label}</option>)}
+      </select>
+      {(c.op === "equals" || c.op === "contains") && (
+        <input className="grow" aria-label="Değer" value={c.value} onChange={(e) => set(i, { value: e.target.value })} />
+      )}
+      <button aria-label="Koşulu kaldır" onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button>
+    </div>
+  ));
+}
+
+function StateOps({ value, onChange }: { value: StateOp[]; onChange: (v: StateOp[]) => void }) {
+  const set = (i: number, patch: Partial<StateOp>) => onChange(value.map((s, j) => (i === j ? { ...s, ...patch } : s)));
+  return value.map((s, i) => (
+    <div className="row" key={i} role="group" aria-label="Durum işlemi">
+      <span className="kind">Durum</span>
+      <input className="grow" aria-label="Ad" value={s.key} onChange={(e) => set(i, { key: e.target.value })} />
+      <select aria-label="İşlem" value={s.op} onChange={(e) => {
+        const op = e.target.value as StateOp["op"];
+        set(i, { op, value: op === "inc" ? 1 : s.value });
+      }}>
+        {Object.entries(STATE_OPS).map(([op, label]) => <option key={op} value={op}>{label}</option>)}
+      </select>
+      {s.op === "inc" && (
+        <input type="number" aria-label="Miktar" value={s.value} onChange={(e) => set(i, { value: Number(e.target.value) })} />
+      )}
+      {s.op === "set" && (
+        <input className="grow" aria-label="Değer" value={s.value} onChange={(e) => set(i, { value: e.target.value })} />
+      )}
+      <button aria-label="İşlemi kaldır" onClick={() => onChange(value.filter((_, j) => j !== i))}>×</button>
+    </div>
+  ));
 }

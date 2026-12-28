@@ -12,11 +12,13 @@
     "build": "npm run build -w @bee/panel",
     "deploy": "npm run build && wrangler deploy -c apps/mock/wrangler.jsonc && wrangler deploy -c apps/panel/wrangler.jsonc",
     "dev:mock": "wrangler dev -c apps/mock/wrangler.jsonc --port 8788",
-    "dev:panel": "npm run build && wrangler dev -c apps/panel/wrangler.jsonc --port 8787 --var MOCK_URL:http://localhost:8788/m/{name}",
-    "e2e": "node scripts/e2e.ts"
+    "dev:panel": "npm run build && wrangler dev -c apps/panel/wrangler.jsonc --port 8787 --inspector-port 9230",
+    "e2e": "node scripts/e2e.ts",
+    "dev:neon": "node scripts/fake-neon.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261223.1",
+    "@electric-sql/pglite": "^0.6.4",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

@@ -16,3 +16,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: End-to-end
+        run: |
+          cp apps/panel/.dev.vars.example apps/panel/.dev.vars
+          npm run dev:neon > neon.log 2>&1 &
+          npm run dev:mock > mock.log 2>&1 &
+          npm run dev:panel > panel.log 2>&1 &
+          for port in 8787 8788; do
+            curl -s -o /dev/null --retry 60 --retry-delay 1 --retry-connrefused http://localhost:$port/
+          done
+          npm run e2e || { tail -n 50 neon.log mock.log panel.log; exit 1; }

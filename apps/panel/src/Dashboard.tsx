@@ -1,13 +1,13 @@
 import type { EndpointConfig, State } from "@bee/engine";
 import { useEffect, useState } from "react";
 import {
-  clearRequests, listRequests, loadConfig, resetState, saveConfig, watch, type LogEntry, type Session,
+  clearRequests, deleteEndpoint, listRequests, loadConfig, resetState, saveConfig, watch, type LogEntry,
 } from "./api.ts";
 import { Rules } from "./Rules.tsx";
 
 const MAX_SHOWN = 200;
 
-export function Dashboard({ session, onLeave }: { session: Session; onLeave: () => void }) {
+export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void }) {
   const [url, setUrl] = useState("");
   const [config, setConfig] = useState<EndpointConfig | null>(null);
   const [state, setState] = useState<State>({});
@@ -16,10 +16,11 @@ export function Dashboard({ session, onLeave }: { session: Session; onLeave: () 
   const [live, setLive] = useState(false);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const fail = (e: Error) => setError(e.message);
-    loadConfig(session).then((r) => {
+    loadConfig(name).then((r) => {
       setConfig(r.config);
       setState(r.state);
       setUrl(r.url);
@@ -29,15 +30,15 @@ export function Dashboard({ session, onLeave }: { session: Session; onLeave: () 
         const byId = new Map([...old, ...incoming].map((e) => [e.id, e]));
         return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, MAX_SHOWN);
       });
-    return watch(session, (e) => add([e]), (on) => {
+    return watch(name, (e) => add([e]), (on) => {
       setLive(on);
       // Fetch on every (re)connect, so requests made while offline are not missed.
-      if (on) listRequests(session).then((r) => add(r.requests), fail);
+      if (on) listRequests(name).then((r) => add(r.requests), fail);
     });
-  }, [session]);
+  }, [name]);
 
   const save = async (next: EndpointConfig) => {
-    const saved = await saveConfig(session, next);
+    const saved = await saveConfig(name, next);
     setConfig(saved.config);
   };
 
@@ -48,19 +49,27 @@ export function Dashboard({ session, onLeave }: { session: Session; onLeave: () 
   return (
     <div className="dash">
       <header>
-        <strong>{session.name}</strong>
+        <button onClick={onLeave}>← Endpointler</button>
+        <strong>{name}</strong>
         <code>{url}</code>
         <button onClick={() => navigator.clipboard.writeText(url)}>Kopyala</button>
         <span className={live ? "live on" : "live"}>{live ? "Canlı" : "Bağlanıyor"}</span>
-        <button className="right" onClick={onLeave}>Çıkış</button>
+        <button className="right" onClick={() => setDeleting(true)}>Sil</button>
       </header>
+      {deleting && (
+        <div className="confirm" role="alertdialog" aria-label="Endpoint'i sil">
+          <p><b>{name}</b> silinsin mi? Kuralları ve istek geçmişi geri getirilemez, adresi 404 döner.</p>
+          <button className="danger" onClick={() => deleteEndpoint(name).then(onLeave, (e) => setError(e.message))}>Kalıcı olarak sil</button>
+          <button autoFocus onClick={() => setDeleting(false)}>Vazgeç</button>
+        </div>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="cols">
         <section>
           <div className="bar">
             <h2>İstekler</h2>
             <input aria-label="İsteklerde ara" placeholder="Ara" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <button onClick={() => clearRequests(session).then(() => setEntries([]), (e) => setError(e.message))}>Temizle</button>
+            <button onClick={() => clearRequests(name).then(() => setEntries([]), (e) => setError(e.message))}>Temizle</button>
           </div>
           {shown.length === 0 && <p className="empty">Henüz istek yok. Yukarıdaki adrese bir istek gönder.</p>}
           <ul className="log">
@@ -82,8 +91,8 @@ export function Dashboard({ session, onLeave }: { session: Session; onLeave: () 
           {config && <Rules config={config} onSave={save} />}
           <div className="bar">
             <h2>Durum</h2>
-            <button onClick={() => loadConfig(session).then((r) => setState(r.state))}>Yenile</button>
-            <button onClick={() => resetState(session).then(() => setState({}))}>Sıfırla</button>
+            <button onClick={() => loadConfig(name).then((r) => setState(r.state))}>Yenile</button>
+            <button onClick={() => resetState(name).then(() => setState({}))}>Sıfırla</button>
           </div>
           <pre>{JSON.stringify(state, null, 2)}</pre>
         </section>
