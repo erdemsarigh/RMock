@@ -5,16 +5,16 @@ type Preset = { method: string; path: string; status: number; delay: number; bod
 
 const PRESETS: Record<string, Preset> = {
   path: {
-    method: "GET", path: "/siparisler/:id", status: 200, delay: 0, call: "/siparisler/42",
-    body: `{\n  "id": {{ request.params.id }},\n  "musteri": "{{ 'name' | fake }}",\n  "sehir": "{{ 'city' | fake }}",\n  "tutar": {{ 'int' | fake: 100, 900 }}\n}`,
+    method: "GET", path: "/orders/:id", status: 200, delay: 0, call: "/orders/42",
+    body: `{\n  "id": {{ request.params.id }},\n  "customer": "{{ 'name' | fake }}",\n  "city": "{{ 'city' | fake }}",\n  "total": {{ 'int' | fake: 100, 900 }}\n}`,
   },
   state: {
-    method: "GET", path: "/odemeler/:id", status: 200, delay: 0, call: "/odemeler/7",
-    body: `{\n  "id": {{ request.params.id }},\n  "deneme": {{ state.hits }},\n  "durum": "{% if state.hits < 3 %}bekliyor{% else %}tamamlandı{% endif %}"\n}`,
+    method: "GET", path: "/payments/:id", status: 200, delay: 0, call: "/payments/7",
+    body: `{\n  "id": {{ request.params.id }},\n  "attempt": {{ state.hits }},\n  "status": "{% if state.hits < 3 %}pending{% else %}completed{% endif %}"\n}`,
   },
   error: {
-    method: "POST", path: "/stok/guncelle", status: 503, delay: 1500, call: "/stok/guncelle",
-    body: `{\n  "hata": "Servis şu an yanıt vermiyor",\n  "istek": "{{ 'uuid' | fake }}"\n}`,
+    method: "POST", path: "/stock/update", status: 503, delay: 1500, call: "/stock/update",
+    body: `{\n  "error": "The service is not responding",\n  "requestId": "{{ 'uuid' | fake }}"\n}`,
   },
 };
 
@@ -54,7 +54,7 @@ function choose(name: string) {
   field(rule, "body").value = p.body;
   field(request, "method").value = p.method;
   field(request, "path").value = p.call;
-  status.textContent = "Yanıt burada görünecek.";
+  status.textContent = "The response will appear here.";
   response.hidden = true;
   send.disabled = false;
 }
@@ -90,7 +90,7 @@ request.addEventListener("submit", async (event) => {
   const mine = round;
   const line = `${field(request, "method").value} ${field(request, "path").value}`;
   send.disabled = true;
-  status.textContent = "Yanıt bekleniyor";
+  status.textContent = "Waiting for the response";
   const started = performance.now();
   try {
     const { code, body } = await answer();
@@ -101,11 +101,11 @@ request.addEventListener("submit", async (event) => {
     response.hidden = false;
     log.querySelector(".none")?.remove();
     const item = document.createElement("li");
-    item.append(el("b", String(code), tone), el("span", line, "grow"), el("time", new Date().toLocaleTimeString("tr")));
+    item.append(el("b", String(code), tone), el("span", line, "grow"), el("time", new Date().toLocaleTimeString("en-GB")));
     log.prepend(item);
     while (log.children.length > 4) log.lastElementChild!.remove();
   } catch {
-    if (mine === round) status.textContent = "Örnek yüklenemedi. Bağlantını denetleyip yeniden gönder.";
+    if (mine === round) status.textContent = "The example could not load. Check your connection and send again.";
   } finally {
     if (mine === round) send.disabled = false;
   }
