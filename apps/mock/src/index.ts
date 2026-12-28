@@ -3,7 +3,7 @@ import type { Decision, Endpoint } from "./endpoint.ts";
 
 export { Endpoint } from "./endpoint.ts";
 
-type Env = { ENDPOINTS: DurableObjectNamespace<Endpoint>; MOCK_DOMAIN: string };
+type Env = { ENDPOINTS: DurableObjectNamespace<Endpoint>; MOCK_DOMAIN: string; DAILY_REQUESTS: number };
 
 const MAX_REQUEST_BODY = 1_000_000;
 const MAX_UPSTREAM_BODY = 5_000_000;
@@ -31,7 +31,9 @@ export default {
     const stub = env.ENDPOINTS.get(env.ENDPOINTS.idFromName(address.name));
     const decision = (await stub.decide(req)) as Decision;
     if (decision.kind === "missing") return finish(json(404, { error: "endpoint not found" }));
-    if (decision.kind === "limited") return finish(json(429, { error: "too many requests, try again in a minute" }));
+    if (decision.kind === "limited") {
+      return finish(json(429, { error: decision.error }, { "retry-after": String(decision.retryAfter) }));
+    }
 
     const isPreflight = req.method === "OPTIONS" && request.headers.has("access-control-request-method");
     let result: { response: Response; body: string; outcome: string };
@@ -59,6 +61,7 @@ export default {
         outcome: result.outcome,
         ruleId: decision.kind === "rule" ? decision.rule.id : null,
         status: response.status,
+        responseType: response.headers.get("content-type") ?? "",
         responseBody: clip(result.body),
         durationMs: Date.now() - started,
       }),
@@ -191,8 +194,8 @@ function clip(text: string): string {
   return text.length > MAX_LOGGED_BODY ? `${text.slice(0, MAX_LOGGED_BODY)}…` : text;
 }
 
-function json(status: number, value: unknown): Response {
-  return Response.json(value, { status });
+function json(status: number, value: unknown, headers?: Record<string, string>): Response {
+  return Response.json(value, { status, headers });
 }
 
 function withBody(response: Response, body: string) {

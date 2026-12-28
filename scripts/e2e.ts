@@ -68,6 +68,33 @@ const saved = await api("config", "PUT", config);
 assert.equal(saved.status, 200, await saved.clone().text());
 assert.equal((await api("config", "PUT", { rules: [{ id: "x" }] })).status, 400);
 
+// Requests per day are counted and capped. dev:mock sets a limit of 200.
+const capped = `cap-${run}`;
+assert.equal((await me("/api/endpoints", "POST", { name: capped })).status, 201);
+const cappedUrl = url.replace(name, capped);
+const statuses: number[] = [];
+for (let i = 0; i < 11; i++) {
+  statuses.push(...(await Promise.all(Array.from({ length: 20 }, () => fetch(cappedUrl)))).map((r) => r.status));
+}
+assert.deepEqual([statuses.filter((s) => s === 404).length, statuses.filter((s) => s === 429).length], [200, 20]);
+assert.ok(Number((await fetch(cappedUrl)).headers.get("retry-after")) > 0);
+const { usage } = await (await me(`/api/endpoints/${capped}/config`)).json() as { usage: { count: number; limit: number } };
+assert.deepEqual([usage.count, usage.limit], [200, 200]);
+
+// AI drafts: checked by the rule engine, never published by themselves, and capped per user and day.
+const draft = (prompt: string, as = me) => as("/api/draft", "POST", { prompt });
+assert.equal((await draft("x", guest)).status, 401);
+assert.equal((await draft("  ")).status, 400);
+const drafted = await (await draft("Tek kayıt")).json() as { rules: { match: { path: string; query: object[] } }[]; note: string };
+assert.equal(drafted.rules[0]!.match.path, "/taslak/:id");
+assert.equal(drafted.rules[0]!.match.query.length, 1);
+assert.equal((await draft("bozuk")).status, 502, "accepted a rule the engine refuses");
+assert.equal((await draft("ret")).status, 422);
+assert.equal(((await (await api("config")).json()) as { config: { rules: unknown[] } }).config.rules.length, config.rules.length);
+for (let i = 3; i < 20; i++) assert.equal((await draft("Tek kayıt")).status, 200, `draft ${i + 1}`);
+assert.equal((await draft("Tek kayıt")).status, 429);
+assert.equal((await draft("Tek kayıt", other)).status, 200);
+
 // Live stream: only the owner, and only from the panel's own origin.
 const connect = (headers: Record<string, string>) => new Promise<WebSocket>((ok, bad) => {
   // Node's WebSocket takes headers as an extension of the standard constructor.
@@ -122,8 +149,9 @@ for (let i = 0; i < 20; i++) {
   }
   liveTimes.push(seen.get(path)! - start);
 }
-const { requests } = await (await api("requests")).json() as { requests: { path: string; headers: Record<string, string> }[] };
+const { requests } = await (await api("requests")).json() as { requests: { path: string; headers: Record<string, string>; responseType: string }[] };
 assert.equal(requests.find((r) => r.path === "/hello/Ada")!.headers.authorization, "•••");
+assert.match(requests.find((r) => r.path === "/hello/Ada")!.responseType, /json/);
 assert.equal((await api("requests", "DELETE")).status, 204);
 assert.equal(((await (await api("requests")).json()) as { requests: unknown[] }).requests.length, 0);
 

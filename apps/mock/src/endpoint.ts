@@ -6,12 +6,14 @@ import {
 
 const KEEP_REQUESTS = 500;
 const MAX_REQUESTS_PER_MINUTE = 3000;
+/** Durable Object storage holds 2 MB per value, and text can take two bytes per character. */
+const MAX_CONFIG_LENGTH = 900_000;
 
 export type Decision =
   | { kind: "rule"; rule: Rule; params: Record<string, string>; state: State }
   | { kind: "fallback"; target: string }
   | { kind: "unmatched" }
-  | { kind: "limited" }
+  | { kind: "limited"; error: string; retryAfter: number }
   | { kind: "missing" };
 
 export type LogEntry = {
@@ -22,12 +24,17 @@ export type LogEntry = {
   query: Record<string, string>;
   headers: Record<string, string>;
   body: string;
+  /** Content type of the response. Missing on entries recorded before it was added. */
+  responseType?: string;
   outcome: string;
   ruleId: string | null;
   status: number;
   responseBody: string;
   durationMs: number;
 };
+
+/** Requests answered on one UTC day. */
+export type Usage = { day: string; count: number; limit: number };
 
 export type SaveResult = { ok: true; config: EndpointConfig } | { ok: false; errors: string[] };
 
@@ -37,20 +44,22 @@ const EMPTY: EndpointConfig = { rules: [], fallbackTarget: null };
  * One instance per endpoint: owns its published rules, state, request log and live viewers.
  * It trusts its callers: the panel Worker checks who owns the endpoint before calling it.
  */
-export class Endpoint extends DurableObject {
+export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
   private config: EndpointConfig = EMPTY;
   private state: State = {};
   private active = false;
   private windowStart = 0;
   private windowCount = 0;
+  private used = { day: "", count: 0 };
 
-  constructor(ctx: DurableObjectState, env: unknown) {
-    super(ctx, env as never);
+  constructor(ctx: DurableObjectState, env: { DAILY_REQUESTS: number }) {
+    super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       this.active = (await ctx.storage.get<boolean>("active")) ?? false;
       if (!this.active) return;
       this.config = (await ctx.storage.get<EndpointConfig>("config")) ?? EMPTY;
       this.state = (await ctx.storage.get<State>("state")) ?? {};
+      this.used = (await ctx.storage.get<{ day: string; count: number }>("used")) ?? this.used;
     });
   }
 
@@ -68,12 +77,19 @@ export class Endpoint extends DurableObject {
     this.active = false;
     this.config = EMPTY;
     this.state = {};
+    this.used = { day: "", count: 0 };
     for (const ws of this.ctx.getWebSockets()) ws.close(4404, "endpoint deleted");
     await this.ctx.storage.deleteAll();
   }
 
-  getConfig(): { config: EndpointConfig; state: State } {
-    return { config: this.config, state: this.state };
+  getConfig(): { config: EndpointConfig; state: State; usage: Usage } {
+    return { config: this.config, state: this.state, usage: this.usage() };
+  }
+
+  private usage(): Usage {
+    const day = new Date().toISOString().slice(0, 10);
+    if (this.used.day !== day) this.used = { day, count: 0 };
+    return { ...this.used, limit: Number(this.env.DAILY_REQUESTS) };
   }
 
   async saveConfig(input: unknown): Promise<SaveResult> {
@@ -81,6 +97,9 @@ export class Endpoint extends DurableObject {
     const parsed = configSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) };
+    }
+    if (JSON.stringify(parsed.data).length > MAX_CONFIG_LENGTH) {
+      return { ok: false, errors: ["Kuralların toplamı çok büyük. Uzun yanıt gövdelerini kısalt."] };
     }
     this.config = parsed.data;
     await this.ctx.storage.put("config", parsed.data);
@@ -95,7 +114,15 @@ export class Endpoint extends DurableObject {
       this.windowStart = now;
       this.windowCount = 0;
     }
-    if (++this.windowCount > MAX_REQUESTS_PER_MINUTE) return { kind: "limited" };
+    if (++this.windowCount > MAX_REQUESTS_PER_MINUTE) {
+      return { kind: "limited", error: "too many requests, try again in a minute", retryAfter: 60 };
+    }
+    const { count, limit } = this.usage();
+    if (count >= limit) {
+      const retryAfter = Math.ceil((86_400_000 - (now % 86_400_000)) / 1000);
+      return { kind: "limited", error: `daily limit of ${limit} requests reached, resets at 00:00 UTC`, retryAfter };
+    }
+    this.used.count++;
 
     const match = matchRules(this.config.rules, req);
     if (!match) {
@@ -117,7 +144,9 @@ export class Endpoint extends DurableObject {
       .exec<{ id: number }>("INSERT INTO requests (entry) VALUES (?) RETURNING id", JSON.stringify(entry))
       .one();
     sql.exec("DELETE FROM requests WHERE id <= ?", id - KEEP_REQUESTS);
-    const message = JSON.stringify({ type: "request", entry: { id, ...entry } });
+    // Written here rather than in decide(), so counting does not slow the response down.
+    void this.ctx.storage.put("used", this.used);
+    const message = JSON.stringify({ type: "request", entry: { id, ...entry }, usage: this.usage() });
     for (const ws of this.ctx.getWebSockets()) {
       try {
         ws.send(message);

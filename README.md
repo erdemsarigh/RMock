@@ -8,6 +8,7 @@ adreslerde bu ad geçer.
 | Klasör | İçerik |
 | --- | --- |
 | `packages/engine` | Kural şeması, eşleştirme, Liquid şablonları, proxy hedef denetimi |
+| `packages/openapi` | OpenAPI 3 ve Swagger 2 belgesinden kural üretimi, tarayıcıda çalışır |
 | `apps/mock` | `beehive-mock` Worker'ı ve endpoint başına bir Durable Object |
 | `apps/panel` | `beehive-panel` Worker'ı: React arayüzü, giriş ve yönetim API'si |
 | `apps/panel/migrations` | Neon tabloları, sırayla ve elle uygulanır |
@@ -19,13 +20,13 @@ Mock trafiği ve panel ayrı adreslerde çalışır, böylece mock içeriği pan
 ```sh
 npm install
 cp apps/panel/.dev.vars.example apps/panel/.dev.vars
-npm run dev:neon    # Neon'un yerel yedeği; giriş kodu her zaman 123456
+npm run dev:neon    # Neon ve Claude API'nin yerel yedeği; giriş kodu her zaman 123456
 npm run dev:mock    # http://localhost:8788, ayrı terminalde
 npm run dev:panel   # http://localhost:8787, ayrı terminalde
 npm run e2e
 ```
 
-`npm test` kural motorunun testlerini, `npm run typecheck` tip denetimini çalıştırır.
+`npm test` kural motorunun ve OpenAPI aktarımının testlerini, `npm run typecheck` tip denetimini çalıştırır.
 Yerel davet kodu `local-invite`.
 
 ## Giriş ve yetki
@@ -43,7 +44,8 @@ sahipliği panel Worker'ı denetler, Durable Object çağırana güvenir.
 | --- | --- |
 | `CREATE_KEY` | Davet kodu |
 | `SESSION_SECRET` | Oturum çerezinin imzası, rastgele ve uzun |
-| `DATABASE_URL` | Neon bağlantısı, yalnızca `endpoint` ve `beta_access` tablolarına yetkili rol |
+| `DATABASE_URL` | Neon bağlantısı, yalnızca `migrations` içindeki tablolara yetkili rol |
+| `ANTHROPIC_API_KEY` | İsteğe bağlı. Yoksa AI taslağı kapalıdır, geri kalan her şey çalışır |
 
 Kendi alan adında `ad.alanadi.com` biçimi için `apps/mock/wrangler.jsonc` içindeki `MOCK_DOMAIN`
 doldurulur ve joker rota eklenir. `workers.dev` üzerinde adresler `/m/<ad>/` biçimindedir.
@@ -56,6 +58,21 @@ Yanıt gövdesi Liquid ile işlenir:
 - `{{ state.hits }}`: kuralın `state` işlemleriyle değişen sayaç ve değerler
 - `{{ 'name' | fake }}`: `uuid`, `name`, `city`, `email`, `int`, `bool`, `now`
 
+## Sınırlar
+
+| Sınır | Değer | Yeri |
+| --- | --- | --- |
+| Endpoint başına günlük istek (UTC) | 10.000 | `DAILY_REQUESTS`, `apps/mock/wrangler.jsonc` |
+| Endpoint başına dakikalık istek | 3.000 | `apps/mock/src/endpoint.ts` |
+| Kullanıcı başına endpoint | 20 | `apps/panel/worker/index.ts` |
+| Endpoint başına kural | 500 | `packages/engine/src/plain.ts` |
+| Günlük AI taslağı | kullanıcı başına 20, toplam 100 | `apps/panel/worker/ai.ts` |
+
+## AI taslağı
+
+Model yalnızca taslak hazırlanırken çalışır, mock istekleri yanıtlanırken çalışmaz. Taslak kural şemasıyla
+denetlenir ve kullanıcı yayınlayana kadar kaydedilmez. Kullanıcının yazdığı tarif Anthropic'e gönderilir.
+
 ## Şimdilik olmayanlar
 
-Ekipler, faturalama, API anahtarları, OpenAPI içe aktarma ve AI ile kural üretimi.
+Ekipler, faturalama, API anahtarları, şikâyet formu.

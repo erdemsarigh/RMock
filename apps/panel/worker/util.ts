@@ -11,6 +11,10 @@ export type Env = {
   DATABASE_URL: string;
   SESSION_SECRET: string;
   CREATE_KEY: string;
+  /** Without it, everything but AI drafts works. */
+  ANTHROPIC_API_KEY?: string;
+  /** Local runs point the AI client at a stand-in. Empty in production. */
+  ANTHROPIC_BASE_URL?: string;
 };
 
 export function json(status: number, value: unknown, headers: Record<string, string> = {}): Response {

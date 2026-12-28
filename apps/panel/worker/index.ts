@@ -1,3 +1,4 @@
+import { draftRules } from "./ai.ts";
 import { requestCode, sessionUser, signIn, signOut } from "./auth.ts";
 import { countEndpoints, deleteEndpoint, grantAccess, hasAccess, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
 import { json, sha256, type Env } from "./util.ts";
@@ -36,6 +37,8 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
 
   if (at === "GET /api/endpoints") return json(200, { endpoints: await listEndpoints(env, user.id) });
   if (at === "POST /api/endpoints") return create(request, env, user.id);
+
+  if (at === "POST /api/draft") return draftRules(request, env, user.id);
 
   const m = /^\/api\/endpoints\/([a-z0-9-]+)(?:\/(config|requests|state|live))?$/.exec(url.pathname);
   // The same answer for "not yours" and "does not exist" keeps names private.

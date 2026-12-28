@@ -1,5 +1,6 @@
-import type { Condition, EndpointConfig, Rule, StateOp } from "@bee/engine";
+import { MAX_RULES, type Condition, type EndpointConfig, type Rule, type StateOp } from "@bee/engine";
 import { useState } from "react";
+import { DraftForm, ImportForm } from "./AddRules.tsx";
 
 const METHODS = ["ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
 
@@ -12,64 +13,103 @@ const newRule = (): Rule => ({
   action: { type: "mock", status: 200, headers: {}, body: '{ "message": "Merhaba {{ request.params.name }}" }', delayMs: 0 },
 });
 
-export function Rules({ config, onSave }: { config: EndpointConfig; onSave: (c: EndpointConfig) => Promise<void> }) {
-  const [draft, setDraft] = useState(config);
-  const [json, setJson] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+/** What the user is editing. `json` is set while they edit the rules as text. */
+export type Draft = { config: EndpointConfig; json: string | null };
 
-  const setRules = (rules: Rule[]) => setDraft({ ...draft, rules });
-  const update = (rule: Rule) => setRules(draft.rules.map((r) => (r.id === rule.id ? rule : r)));
+const toText = (config: EndpointConfig) => JSON.stringify(config, null, 2);
+
+/** Adds rules to the draft. At the bottom an equal method and path could never match, so those are left out. */
+export function addRules(draft: Draft, added: Rule[], where: "top" | "bottom"): { draft: Draft; message: string } {
+  const config = draft.json === null ? draft.config : (JSON.parse(draft.json) as EndpointConfig);
+  const key = (r: Rule) => `${r.match.method} ${r.match.path}`;
+  const known = new Set(config.rules.map(key));
+  const fresh = where === "bottom" ? added.filter((r) => !known.has(key(r))) : added;
+  const kept = fresh.slice(0, Math.max(0, MAX_RULES - config.rules.length));
+  const rules = where === "top" ? [...kept, ...config.rules] : [...config.rules, ...kept];
+  const next = { ...config, rules };
+  const same = added.length - fresh.length, over = fresh.length - kept.length;
+  const message = [
+    `${kept.length} kural taslağa eklendi. Kontrol edip yayınla.`,
+    same > 0 && `${same} işlem atlandı, aynı metot ve yol için kural zaten var.`,
+    over > 0 && `${over} kural sığmadı, bir endpoint en fazla ${MAX_RULES} kural alır.`,
+  ].filter(Boolean).join("\n");
+  return { draft: { config: next, json: draft.json === null ? null : toText(next) }, message };
+}
+
+export function Rules({ draft, onDraft, onSave }: {
+  draft: Draft; onDraft: (d: Draft) => void; onSave: (c: EndpointConfig) => Promise<EndpointConfig>;
+}) {
+  const { config, json } = draft;
+  const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+  const [adding, setAdding] = useState<"import" | "ai" | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const setConfig = (next: EndpointConfig) => onDraft({ config: next, json: null });
+  const setRules = (rules: Rule[]) => setConfig({ ...config, rules });
+  const update = (rule: Rule) => setRules(config.rules.map((r) => (r.id === rule.id ? rule : r)));
   const move = (i: number, by: number) => {
-    const rules = [...draft.rules];
+    const rules = [...config.rules];
     const [rule] = rules.splice(i, 1);
     rules.splice(i + by, 0, rule!);
     setRules(rules);
   };
-  const save = async () => {
+  const guard = async (work: () => void | Promise<void>) => {
+    setMessage(null);
     try {
-      const next = json === null ? draft : (JSON.parse(json) as EndpointConfig);
-      await onSave(next);
-      setDraft(next);
-      setMessage({ text: "Yayınlandı", bad: false });
+      await work();
     } catch (e) {
       setMessage({ text: (e as Error).message, bad: true });
     }
   };
-  const toggleJson = () => {
-    if (json === null) return setJson(JSON.stringify(draft, null, 2));
-    try {
-      setDraft(JSON.parse(json));
-      setJson(null);
-    } catch (e) {
-      setMessage({ text: (e as Error).message, bad: true });
-    }
+  const save = () => guard(async () => {
+    const saved = await onSave(json === null ? config : JSON.parse(json));
+    onDraft({ config: saved, json: json === null ? null : toText(saved) });
+    setAdding(null);
+    setMessage({ text: "Yayınlandı", bad: false });
+  });
+  const toggleJson = () => guard(() => onDraft(json === null ? { config, json: toText(config) } : { config: JSON.parse(json), json: null }));
+  const addOne = () => {
+    const rule = newRule();
+    setRules([...config.rules, rule]);
+    setOpen(rule.id);
   };
+  const add = (rules: Rule[], where: "top" | "bottom") => {
+    const result = addRules(draft, rules, where);
+    onDraft(result.draft);
+    return result.message;
+  };
+  const toggle = (what: "import" | "ai") => setAdding(adding === what ? null : what);
 
   return (
     <>
       <div className="bar">
-        <h2>Kurallar</h2>
-        {json === null && <button onClick={() => setRules([...draft.rules, newRule()])}>Kural ekle</button>}
+        <h2>Kurallar <span className="muted">{config.rules.length}</span></h2>
+        {json === null && <button onClick={addOne}>Kural ekle</button>}
+        <button aria-pressed={adding === "ai"} onClick={() => toggle("ai")}>AI ile oluştur</button>
+        <button aria-pressed={adding === "import"} onClick={() => toggle("import")}>OpenAPI aktar</button>
         <button onClick={toggleJson}>{json === null ? "JSON olarak düzenle" : "Forma dön"}</button>
         <button className="primary" onClick={save}>Yayınla</button>
       </div>
+      {adding === "ai" && <DraftForm onAdd={add} onClose={() => setAdding(null)} />}
+      {adding === "import" && <ImportForm onAdd={add} onClose={() => setAdding(null)} />}
       {message && <p className={message.bad ? "error" : "ok"} role="status">{message.text}</p>}
       {json !== null ? (
-        <textarea className="code" rows={24} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} />
+        <textarea className="code" rows={24} value={json} onChange={(e) => onDraft({ config, json: e.target.value })} spellCheck={false} />
       ) : (
         <>
-          {draft.rules.map((rule, i) => (
+          {config.rules.map((rule, i) => (
             <RuleCard
               key={rule.id} rule={rule} onChange={update}
+              open={open === rule.id} onToggle={() => setOpen(open === rule.id ? null : rule.id)}
               onUp={i > 0 ? () => move(i, -1) : undefined}
-              onDown={i < draft.rules.length - 1 ? () => move(i, 1) : undefined}
-              onDelete={() => setRules(draft.rules.filter((r) => r.id !== rule.id))}
+              onDown={i < config.rules.length - 1 ? () => move(i, 1) : undefined}
+              onDelete={() => setRules(config.rules.filter((r) => r.id !== rule.id))}
             />
           ))}
           <label>Eşleşmeyen istekleri ilet
             <input
-              placeholder="https://api.example.com (boşsa 404 döner)" value={draft.fallbackTarget ?? ""}
-              onChange={(e) => setDraft({ ...draft, fallbackTarget: e.target.value || null })}
+              placeholder="https://api.example.com (boşsa 404 döner)" value={config.fallbackTarget ?? ""}
+              onChange={(e) => setConfig({ ...config, fallbackTarget: e.target.value || null })}
             />
           </label>
         </>
@@ -78,8 +118,8 @@ export function Rules({ config, onSave }: { config: EndpointConfig; onSave: (c: 
   );
 }
 
-function RuleCard({ rule, onChange, onUp, onDown, onDelete }: {
-  rule: Rule; onChange: (r: Rule) => void; onUp?: () => void; onDown?: () => void; onDelete: () => void;
+function RuleCard({ rule, open, onToggle, onChange, onUp, onDown, onDelete }: {
+  rule: Rule; open: boolean; onToggle: () => void; onChange: (r: Rule) => void; onUp?: () => void; onDown?: () => void; onDelete: () => void;
 }) {
   const { match, action } = rule;
   return (
@@ -90,10 +130,25 @@ function RuleCard({ rule, onChange, onUp, onDown, onDelete }: {
           {METHODS.map((m) => <option key={m}>{m}</option>)}
         </select>
         <input className="grow" aria-label="Yol" value={match.path} onChange={(e) => onChange({ ...rule, match: { ...match, path: e.target.value } })} />
+        <span className="muted">{action.type === "mock" ? action.status : "iletilir"}</span>
+        <button aria-expanded={open} onClick={onToggle}>{open ? "Kapat" : "Düzenle"}</button>
         <button aria-label="Yukarı taşı" disabled={!onUp} onClick={onUp}>↑</button>
         <button aria-label="Aşağı taşı" disabled={!onDown} onClick={onDown}>↓</button>
         <button onClick={onDelete}>Sil</button>
       </div>
+      {rule.name && !open && <span className="muted">{rule.name}</span>}
+      {open && <RuleForm rule={rule} onChange={onChange} />}
+    </fieldset>
+  );
+}
+
+function RuleForm({ rule, onChange }: { rule: Rule; onChange: (r: Rule) => void }) {
+  const { match, action } = rule;
+  return (
+    <>
+      <label>Açıklama
+        <input value={rule.name} maxLength={200} onChange={(e) => onChange({ ...rule, name: e.target.value })} />
+      </label>
       <label className="inline">Yanıt
         <select value={action.type} onChange={(e) => onChange({
           ...rule,
@@ -127,7 +182,7 @@ function RuleCard({ rule, onChange, onUp, onDown, onDelete }: {
       ))}
       <StateOps value={rule.state} onChange={(state) => onChange({ ...rule, state })} />
       <AddMenu rule={rule} onChange={onChange} />
-    </fieldset>
+    </>
   );
 }
 

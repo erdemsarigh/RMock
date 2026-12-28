@@ -3,4 +3,6 @@ SESSION_SECRET=local-session-secret
 DATABASE_URL=postgresql://app:app@db.localhost/app
 DATABASE_HTTP_URL=http://localhost:8790/sql
 NEON_AUTH_URL=http://localhost:8790/auth
+ANTHROPIC_API_KEY=local-key
+ANTHROPIC_BASE_URL=http://localhost:8790/anthropic
 MOCK_URL=http://localhost:8788/m/{name}

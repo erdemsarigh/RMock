@@ -1,6 +1,6 @@
 /**
- * Stand-in for Neon in local runs and CI: Postgres over HTTP (PGlite) and the four
- * auth calls the panel makes. Every sign-in code is 123456. Keeps nothing on disk.
+ * Stand-in for Neon and the Claude API in local runs and CI: Postgres over HTTP (PGlite), the four
+ * auth calls the panel makes, and one canned rule draft. Every sign-in code is 123456. Keeps nothing on disk.
  */
 import { PGlite } from "@electric-sql/pglite";
 import { randomUUID } from "node:crypto";
@@ -23,7 +23,7 @@ createServer(async (req, res) => {
     res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(value));
   const token = new RegExp(`${COOKIE}=([^;]+)`).exec(req.headers.cookie ?? "")?.[1] ?? "";
 
-  switch (req.url) {
+  switch (req.url!.split("?")[0]) {
     case "/sql":
       try {
         const r = await db.query(body.query, body.params, { rowMode: "array" });
@@ -47,6 +47,24 @@ createServer(async (req, res) => {
     case "/auth/sign-out":
       sessions.delete(token);
       return send(200, { success: true });
+    case "/anthropic/v1/messages": {
+      const prompt = String(body.messages[0].content);
+      const path = prompt === "bozuk" ? "no-slash" : "/taslak/:id";
+      const draft = {
+        rules: [{
+          name: prompt, method: "GET", path, state: [], status: 200, headers: [], delayMs: 0,
+          conditions: [{ source: "query", key: "dil", op: "equals", value: "tr" }],
+          body: '{ "id": "{{ request.params.id }}" }',
+        }],
+        note: "Bu yerel bir denemedir.",
+      };
+      return send(200, {
+        id: "msg_local", type: "message", role: "assistant", model: body.model, stop_sequence: null,
+        stop_reason: prompt === "ret" ? "refusal" : "end_turn",
+        content: prompt === "ret" ? [] : [{ type: "text", text: JSON.stringify(draft) }],
+        usage: { input_tokens: 1, output_tokens: 1 },
+      });
+    }
     default:
       send(404, {});
   }

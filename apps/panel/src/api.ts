@@ -1,13 +1,15 @@
-import type { EndpointConfig, State } from "@bee/engine";
+import type { EndpointConfig, Rule, State } from "@bee/engine";
 
 export type Me = { email: string; access: boolean };
 export type Endpoint = { name: string; created_at: string };
 export type LogEntry = {
   id: number; at: number; method: string; path: string;
   query: Record<string, string>; headers: Record<string, string>; body: string;
-  outcome: string; ruleId: string | null; status: number; responseBody: string; durationMs: number;
+  responseType?: string; outcome: string; ruleId: string | null; status: number; responseBody: string; durationMs: number;
 };
-export type Loaded = { config: EndpointConfig; state: State; url: string };
+export type Loaded = { config: EndpointConfig; state: State; usage: Usage; url: string };
+/** Requests answered today (UTC). */
+export type Usage = { day: string; count: number; limit: number };
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/${path}`, {
@@ -42,10 +44,12 @@ export const listRequests = (name: string) => call<{ requests: LogEntry[] }>("GE
 export const clearRequests = (name: string) => call<void>("DELETE", `endpoints/${name}/requests`);
 export const resetState = (name: string) => call<void>("DELETE", `endpoints/${name}/state`);
 
+export const draftRules = (prompt: string) => call<{ rules: Rule[]; note: string }>("POST", "draft", { prompt });
+
 const ENDPOINT_DELETED = 4404;
 
 /** Keeps a live connection open, reconnecting with growing delays. Returns a stop function. */
-export function watch(name: string, onEntry: (e: LogEntry) => void, onStatus: (live: boolean) => void): () => void {
+export function watch(name: string, onEntry: (e: LogEntry, usage: Usage) => void, onStatus: (live: boolean) => void): () => void {
   let stopped = false;
   let attempt = 0;
   let ws: WebSocket;
@@ -56,7 +60,10 @@ export function watch(name: string, onEntry: (e: LogEntry) => void, onStatus: (l
       attempt = 0;
       onStatus(true);
     };
-    ws.onmessage = (e) => onEntry(JSON.parse(e.data).entry);
+    ws.onmessage = (e) => {
+      const { entry, usage } = JSON.parse(e.data);
+      onEntry(entry, usage);
+    };
     ws.onclose = (e) => {
       if (stopped || e.code === ENDPOINT_DELETED) return;
       onStatus(false);

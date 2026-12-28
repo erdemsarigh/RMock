@@ -28,3 +28,4 @@ button.danger { background: light-dark(#b3261e, #ff8a80); border-color: transpar
 .home { max-width: 40rem; margin: 0 auto; padding: 2rem 1rem; display: grid; gap: 1.2rem; } .home header { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; } .home h1 { margin-right: auto; } .home form { display: flex; gap: .5rem; align-items: end; } .home form label { flex: 1; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; } .list button { width: 100%; display: flex; justify-content: space-between; align-items: baseline; padding: .7rem .9rem; text-align: left; }
 .row input[type="number"] { width: 6.5rem; }
+.adder { border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; min-width: 0; } .adder h3, .adder p { margin: 0; } .adder textarea { width: 100%; resize: vertical; } .ok { margin: 0; white-space: pre-wrap; }
