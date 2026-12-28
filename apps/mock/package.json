@@ -1,1 +1,1 @@
-{"name":"@bee/mock","version":"0.0.0","private":true,"type":"module","types":"./src/index.ts","scripts":{"typecheck":"tsc -p ."},"dependencies":{"@bee/engine":"*"}}
+{"name":"@bee/mock","version":"0.0.0","private":true,"type":"module","types":"./src/index.ts","scripts":{"typecheck":"tsc -p ."},"dependencies":{"@bee/engine":"*","@bee/tunnel":"*"}}

@@ -30,3 +30,4 @@ button.danger { background: light-dark(#b3261e, #ff8a80); border-color: transpar
 .row input[type="number"] { width: 6.5rem; }
 .adder { border: 1px solid var(--accent); border-radius: 8px; padding: .8rem; display: grid; gap: .6rem; min-width: 0; } .adder h3, .adder p { margin: 0; } .adder textarea { width: 100%; resize: vertical; } .ok { margin: 0; white-space: pre-wrap; }
 .or { text-align: center; }
+.command { display: grid; gap: .4rem; min-width: 0; }
