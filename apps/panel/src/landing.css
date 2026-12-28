@@ -25,7 +25,6 @@ nav a:not(.button):hover { text-decoration: underline; }
 .intro { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2rem 3.5rem; align-items: end; padding-block: 3rem 2.6rem; }
 .intro p { font-size: 1.1rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 1.2rem; }
-.actions span { font-size: .95rem; }
 .note { margin-top: .9rem; font-size: .9rem; }
 
 .demo { background: #fff; border-radius: 14px; overflow: hidden; }
@@ -76,7 +75,7 @@ th:nth-child(2), td:nth-child(2) { background: var(--honey); border-color: #e5a9
 .small { margin-top: 1.4rem; font-size: .92rem; color: var(--soft); max-width: 46rem; }
 
 .end { padding-block: 5rem; display: grid; gap: 1rem; justify-items: start; }
-.end p { max-width: 36rem; }
+.end p { max-width: 36rem; } .end .actions { margin-top: 0; }
 footer { padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); font-size: .88rem; color: var(--soft); }
 
 @media (max-width: 52rem) {

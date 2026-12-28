@@ -47,6 +47,7 @@ Panelin adresi https://app.intercede.tech. Bu alan adı `beehive-panel` Worker'�
 Tanıtım sayfası https://www.intercede.tech adresindedir (`apps/panel/landing.html`). Aynı `beehive-panel` Worker'ı bu alan
 adında yalnızca sayfayı sunar, panel ve API orada açılmaz. `intercede.tech` buraya yönlenir (`apps/panel/worker/site.ts`). Yerelde
 http://localhost:8787/landing adresinde görünür. Sayfadaki sınırlar aşağıdaki tabloyla aynı tutulmalıdır.
+`intercede.tech` adreslerine gelen e-postaları Cloudflare Email Routing iletir (Email, Email Routing). Davet talepleri `info@intercede.tech` adresine gelir.
 Mock adresleri https://mock.intercede.tech/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
 adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değiştirebilir. Eski `mock.8ap.io`, `mocksrv.8ap.io` ve `workers.dev` adresleri de çalışır.
 `8ap.io` altındaki diğer kayıtlar başka uygulamalara aittir.
