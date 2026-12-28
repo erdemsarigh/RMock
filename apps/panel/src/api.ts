@@ -8,7 +8,9 @@ export type LogEntry = {
   query: Record<string, string>; headers: Record<string, string>; body: string;
   responseType?: string; outcome: string; ruleId: string | null; status: number; responseBody: string; durationMs: number;
 };
-export type Loaded = { config: EndpointConfig; state: State; usage: Usage; url: string };
+export type Loaded = { config: EndpointConfig; state: State; usage: Usage; url: string; tunnel: TunnelStatus };
+/** `enabled`: a token exists. `connected`: a CLI is on the other end right now. */
+export type TunnelStatus = { enabled: boolean; connected: boolean };
 /** Requests answered today (UTC). */
 export type Usage = { day: string; count: number; limit: number };
 
@@ -46,11 +48,20 @@ export const saveConfig = (name: string, config: EndpointConfig) =>
 export const listRequests = (name: string) => call<{ requests: LogEntry[] }>("GET", `endpoints/${name}/requests`);
 export const clearRequests = (name: string) => call<void>("DELETE", `endpoints/${name}/requests`);
 export const resetState = (name: string) => call<void>("DELETE", `endpoints/${name}/state`);
+/** The token is shown once; making a new one cuts off the old one. */
+export const createTunnelToken = (name: string) => call<{ token: string }>("POST", `endpoints/${name}/tunnel`);
+export const disableTunnel = (name: string) => call<void>("DELETE", `endpoints/${name}/tunnel`);
 
 const ENDPOINT_DELETED = 4404;
 
+type Watcher = {
+  onEntry: (e: LogEntry, usage: Usage) => void;
+  onTunnel: (tunnel: TunnelStatus) => void;
+  onStatus: (live: boolean) => void;
+};
+
 /** Keeps a live connection open, reconnecting with growing delays. Returns a stop function. */
-export function watch(name: string, onEntry: (e: LogEntry, usage: Usage) => void, onStatus: (live: boolean) => void): () => void {
+export function watch(name: string, { onEntry, onTunnel, onStatus }: Watcher): () => void {
   let stopped = false;
   let attempt = 0;
   let ws: WebSocket;
@@ -62,8 +73,9 @@ export function watch(name: string, onEntry: (e: LogEntry, usage: Usage) => void
       onStatus(true);
     };
     ws.onmessage = (e) => {
-      const { entry, usage } = JSON.parse(e.data);
-      onEntry(entry, usage);
+      const message = JSON.parse(e.data);
+      if (message.type === "tunnel") onTunnel(message.tunnel);
+      else onEntry(message.entry, message.usage);
     };
     ws.onclose = (e) => {
       if (stopped || e.code === ENDPOINT_DELETED) return;

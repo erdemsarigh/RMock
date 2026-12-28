@@ -1,3 +1,4 @@
+import { newToken, tokenEndpoint } from "@bee/tunnel";
 import { finishSocial, requestCode, sessionUser, signIn, signOut, startSocial } from "./auth.ts";
 import { countEndpoints, deleteEndpoint, grantAccess, hasAccess, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
 import { site } from "./site.ts";
@@ -18,6 +19,9 @@ export default {
     const page = await site(url, env.ASSETS);
     if (page) return page;
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+
+    // The CLI proves itself with a token rather than a cookie, so the Origin check below does not apply.
+    if (url.pathname === "/api/tunnel") return openTunnel(request, env);
 
     // Other Workers on the account share this site, so SameSite alone does not stop
     // them from sending requests with the user's cookie. The Origin check does.
@@ -48,7 +52,7 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   if (at === "POST /api/endpoints") return create(request, env, user.id);
 
 
-  const m = /^\/api\/endpoints\/([a-z0-9-]+)(?:\/(config|requests|state|live))?$/.exec(url.pathname);
+  const m = /^\/api\/endpoints\/([a-z0-9-]+)(?:\/(config|requests|state|live|tunnel))?$/.exec(url.pathname);
   // The same answer for "not yours" and "does not exist" keeps names private.
   if (!m || !NAME.test(m[1]!) || !(await ownsEndpoint(env, m[1]!, user.id))) return json(404, { error: "Endpoint bulunamadı." });
   return manage(request, env, m[1]!, m[2] ?? "");
@@ -79,9 +83,32 @@ async function manage(request: Request, env: Env, name: string, what: string): P
     case "DELETE state":
       await stub.resetState();
       return done();
+    case "POST tunnel": {
+      // Shown once. Only its hash is kept, and making a new one cuts off the old one.
+      const token = newToken(name);
+      await stub.setTunnelToken(await sha256(token));
+      return json(201, { token });
+    }
+    case "DELETE tunnel":
+      await stub.setTunnelToken(null);
+      return done();
     default:
       return json(405, { error: "Bu işlem desteklenmiyor." });
   }
+}
+
+async function openTunnel(request: Request, env: Env): Promise<Response> {
+  if (request.headers.get("Upgrade") !== "websocket") return json(426, { error: "expected websocket" });
+  const token = /^Bearer (\S+)$/.exec(request.headers.get("Authorization") ?? "")?.[1] ?? "";
+  const name = tokenEndpoint(token);
+  if (!name) return json(401, { error: "invalid token" });
+  return env.ENDPOINTS.get(env.ENDPOINTS.idFromName(name)).fetch("https://endpoint/tunnel", {
+    headers: {
+      Upgrade: "websocket",
+      "x-token-hash": await sha256(token),
+      "x-public-url": env.MOCK_URL.replace("{name}", name),
+    },
+  });
 }
 
 async function create(request: Request, env: Env, userId: string): Promise<Response> {

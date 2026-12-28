@@ -1,5 +1,6 @@
 import { hostOnlyCookie, renderTemplate, upstreamUrl, type RequestInfo } from "@bee/engine";
-import type { Decision, Endpoint } from "./endpoint.ts";
+import type { HeaderList } from "@bee/tunnel";
+import type { Decision, Endpoint, TunnelResult } from "./endpoint.ts";
 
 export { Endpoint } from "./endpoint.ts";
 
@@ -9,6 +10,19 @@ const MAX_REQUEST_BODY = 1_000_000;
 const MAX_UPSTREAM_BODY = 5_000_000;
 const MAX_LOGGED_BODY = 64_000;
 const UPSTREAM_TIMEOUT_MS = 10_000;
+/** Describe one connection, not the message, so they are not passed on. */
+const HOP_HEADERS = new Set([
+  "connection", "keep-alive", "transfer-encoding", "content-length", "upgrade", "te", "trailer", "expect",
+  "proxy-connection",
+]);
+const TUNNEL_ERRORS: Record<Extract<TunnelResult, { error: string }>["error"], [status: number, message: string]> = {
+  busy: [429, "too many requests are waiting in the tunnel"],
+  timeout: [504, "the local service did not answer in time"],
+  offline: [502, "the tunnel is not connected"],
+  refused: [502, "the local service is not running"],
+  "too-large": [502, "the local response is larger than 5 MB"],
+  failed: [502, "the local service failed to answer"],
+};
 const SECRET_HEADERS = new Set(["authorization", "proxy-authorization", "cookie", "x-api-key"]);
 
 export default {
@@ -37,10 +51,15 @@ export default {
 
     const isPreflight = req.method === "OPTIONS" && request.headers.has("access-control-request-method");
     let result: { response: Response; body: string; outcome: string };
-    if (decision.kind === "unmatched") {
+    if (decision.kind === "tunnel") {
+      const sent = { method: req.method, path: address.path + url.search, headers: tunnelHeaders(request, url) };
+      result = fromTunnel((await stub.forward(sent, bytes)) as TunnelResult);
+    } else if (decision.kind === "unmatched" || (decision.kind === "tunnel-offline" && isPreflight)) {
       result = isPreflight
         ? { response: new Response(null, { status: 204 }), body: "", outcome: "preflight" }
         : { ...withBody(json(404, { error: "no rule matched this request" }), ""), outcome: "unmatched" };
+    } else if (decision.kind === "tunnel-offline") {
+      result = fromTunnel({ error: "offline" });
     } else if (decision.kind === "fallback") {
       result = await proxy(decision.target, address.path, url, request, bytes, env);
     } else if (decision.rule.action.type === "proxy") {
@@ -107,12 +126,7 @@ async function proxy(target: string, path: string, url: URL, request: Request, b
   if ("error" in resolved) {
     return { ...withBody(json(502, { error: resolved.error }), resolved.error), outcome: "proxy-error" };
   }
-  const headers = new Headers(request.headers);
-  for (const name of [...headers.keys()]) {
-    if (name === "host" || name === "x-real-ip" || name.startsWith("cf-") || name.startsWith("x-forwarded-")) {
-      headers.delete(name);
-    }
-  }
+  const headers = new Headers([...request.headers].filter(([name]) => !isEdgeHeader(name)));
   try {
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
     const upstream = await fetch(resolved.url, {
@@ -124,18 +138,43 @@ async function proxy(target: string, path: string, url: URL, request: Request, b
     });
     const body = await readLimited(upstream.body, MAX_UPSTREAM_BODY);
     if (!body) throw new Error("upstream response is larger than 5 MB");
-    const out = new Headers(upstream.headers);
-    for (const h of ["content-encoding", "content-length", "transfer-encoding", "set-cookie"]) out.delete(h);
-    const empty = [101, 204, 205, 304].includes(upstream.status);
-    return {
-      response: new Response(empty ? null : body, { status: upstream.status, headers: out }),
-      body: new TextDecoder().decode(body.subarray(0, MAX_LOGGED_BODY)),
-      outcome: "proxy",
-    };
+    return { ...relayed(upstream.status, new Headers(upstream.headers), body), outcome: "proxy" };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     return { ...withBody(json(502, { error: "upstream failed", message }), message), outcome: "proxy-error" };
   }
+}
+
+/** Added by Cloudflare on the way in. */
+function isEdgeHeader(name: string): boolean {
+  return name === "host" || name === "x-real-ip" || name.startsWith("cf-") || name.startsWith("x-forwarded-");
+}
+
+/** A response that came from somewhere else, ready to send on and to log. */
+function relayed(status: number, headers: Headers, body: Uint8Array) {
+  for (const h of ["content-encoding", "set-cookie", ...HOP_HEADERS]) headers.delete(h);
+  const empty = [101, 204, 205, 304].includes(status);
+  return {
+    response: new Response(empty ? null : body, { status, headers }),
+    body: new TextDecoder().decode(body.subarray(0, MAX_LOGGED_BODY)),
+  };
+}
+
+function tunnelHeaders(request: Request, url: URL): HeaderList {
+  const kept = [...request.headers].filter(([name]) => !isEdgeHeader(name) && !HOP_HEADERS.has(name) && name !== "accept-encoding");
+  return [...kept, ["x-forwarded-host", url.host], ["x-forwarded-proto", url.protocol.slice(0, -1)]];
+}
+
+function fromTunnel(result: TunnelResult) {
+  if (!("error" in result)) {
+    try {
+      return { ...relayed(result.status, new Headers(result.headers), result.body), outcome: "tunnel" };
+    } catch {
+      result = { error: "failed" }; // A header that is not valid HTTP.
+    }
+  }
+  const [status, error] = TUNNEL_ERRORS[result.error] ?? TUNNEL_ERRORS.failed;
+  return { ...withBody(json(status, { error }), error), outcome: "tunnel-error" };
 }
 
 /**

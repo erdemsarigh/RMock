@@ -9,6 +9,8 @@ adreslerde bu ad geçer.
 | --- | --- |
 | `packages/engine` | Kural şeması, eşleştirme, Liquid şablonları, proxy hedef denetimi |
 | `packages/openapi` | OpenAPI 3 ve Swagger 2 belgesinden kural üretimi, tarayıcıda çalışır |
+| `packages/tunnel` | Tünelin iki ucunun ortak mesaj biçimi ve token biçimi |
+| `apps/cli` | Yerel tünel aracı; panel tek dosya olarak `/mock-tunnel.mjs` adresinde sunar |
 | `apps/mock` | `beehive-mock` Worker'ı ve endpoint başına bir Durable Object |
 | `apps/panel` | `beehive-panel` Worker'ı: React arayüzü, giriş, yönetim API'si ve tanıtım sayfası |
 | `apps/panel/migrations` | Neon tabloları, sırayla ve elle uygulanır |
@@ -26,7 +28,7 @@ npm run dev:panel   # http://localhost:8787, ayrı terminalde
 npm run e2e
 ```
 
-`npm test` kural motorunun ve OpenAPI aktarımının testlerini, `npm run typecheck` tip denetimini çalıştırır.
+`npm test` kural motorunun, OpenAPI aktarımının ve tünel mesajlarının testlerini, `npm run typecheck` tip denetimini çalıştırır.
 Yerel davet kodu `local-invite`.
 
 ## Giriş ve yetki
@@ -63,6 +65,22 @@ adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değişt
 Kendi alan adında `ad.alanadi.com` biçimi için `apps/mock/wrangler.jsonc` içindeki `MOCK_DOMAIN`
 doldurulur ve joker rota eklenir. Boşken adresler `/m/<ad>/` biçimindedir.
 
+## Yerel tünel
+
+Hiçbir kurala uymayan istekleri geliştiricinin bilgisayarındaki servise iletir. Panelde endpoint sayfasından açılır:
+
+```sh
+curl -O https://app.intercede.tech/mock-tunnel.mjs
+node mock-tunnel.mjs --port 3000 --token <token>
+```
+
+Yerelde denerken `--server http://localhost:8787` eklenir. Token `MOCK_TUNNEL_TOKEN` değişkeninden de okunur.
+
+- Sıra: kural, bağlı tünel, yedek adres. Tünel açık ama bağlı değilse ve yedek adres yoksa yanıt `502` olur.
+- Token endpoint adını taşır, Durable Object yalnızca özetini saklar. Yenilemek eski token'ı ve açık tüneli keser.
+- CLI panel adresine bağlanır, isteği yalnızca komutta verilen host ve porta gönderir. Endpoint başına tek tünel çalışır; yeni bağlanan eskisinin yerini alır.
+- Yanıtlar diğer mock yanıtlarıyla aynı kurala uyar: HTML düz metin olur, çerezler silinir. SSE ve WebSocket geçişi yoktur.
+
 ## Şablonlar
 
 Yanıt gövdesi Liquid ile işlenir:
@@ -79,6 +97,8 @@ Yanıt gövdesi Liquid ile işlenir:
 | Endpoint başına dakikalık istek | 3.000 | `apps/mock/src/endpoint.ts` |
 | Kullanıcı başına endpoint | 20 | `apps/panel/worker/index.ts` |
 | Endpoint başına kural | 500 | `packages/engine/src/plain.ts` |
+| Tünelde eşzamanlı istek | 8 | `apps/mock/src/endpoint.ts` |
+| Tünelde yanıt süresi ve boyutu | 30 saniye, 5 MB | `packages/tunnel/src/index.ts` |
 
 ## Şimdilik olmayanlar
 

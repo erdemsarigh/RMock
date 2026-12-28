@@ -2,6 +2,7 @@
  * End-to-end check against the Workers running locally with scripts/fake-neon.ts.
  */
 import assert from "node:assert/strict";
+import { checkTunnel } from "./e2e-tunnel.ts";
 
 const PANEL = "http://localhost:8787";
 const UPSTREAM = process.env.UPSTREAM_URL ?? "https://registry.npmjs.org";
@@ -77,6 +78,9 @@ for (const [path, method] of [["/config", "GET"], ["/config", "PUT"], ["/request
 
 const api = (what: string, method = "GET", body?: unknown) => me(`/api/endpoints/${name}/${what}`, method, body);
 const { url } = await (await api("config")).json() as { url: string };
+
+// Runs beside the checks below, because it has to wait out the tunnel's 30-second limit.
+const tunnel = checkTunnel(me, other, PANEL, cookie, `tun-${run}`);
 
 const mock = (id: string, match: object, action: object, state: object[] = []) =>
   ({ id, match, state, action: { type: "mock", ...action } });
@@ -168,6 +172,8 @@ assert.equal(requests.find((r) => r.path === "/hello/Ada")!.headers.authorizatio
 assert.match(requests.find((r) => r.path === "/hello/Ada")!.responseType, /json/);
 assert.equal((await api("requests", "DELETE")).status, 204);
 assert.equal(((await (await api("requests")).json()) as { requests: unknown[] }).requests.length, 0);
+
+await tunnel;
 
 // Deleting closes viewers, erases data and frees the name.
 const closed = new Promise<number>((ok) => { ws.onclose = (e) => ok(e.code); });

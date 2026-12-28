@@ -1,9 +1,10 @@
 import { escapeTemplate, type Rule, type State } from "@bee/engine";
 import { useEffect, useState } from "react";
 import {
-  clearRequests, deleteEndpoint, listRequests, loadConfig, resetState, saveConfig, watch, type LogEntry, type Usage,
+  clearRequests, deleteEndpoint, listRequests, loadConfig, resetState, saveConfig, watch, type LogEntry, type TunnelStatus, type Usage,
 } from "./api.ts";
 import { addRules, Rules, type Draft } from "./Rules.tsx";
+import { Tunnel } from "./Tunnel.tsx";
 
 const MAX_SHOWN = 200;
 
@@ -11,6 +12,7 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
   const [url, setUrl] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [tunnel, setTunnel] = useState<TunnelStatus | null>(null);
   const [notice, setNotice] = useState("");
   const [state, setState] = useState<State>({});
   const [entries, setEntries] = useState<LogEntry[]>([]);
@@ -27,19 +29,26 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
       setUsage(r.usage);
       setState(r.state);
       setUrl(r.url);
+      setTunnel(r.tunnel);
     }, fail);
     const add = (incoming: LogEntry[]) =>
       setEntries((old) => {
         const byId = new Map([...old, ...incoming].map((e) => [e.id, e]));
         return [...byId.values()].sort((a, b) => b.id - a.id).slice(0, MAX_SHOWN);
       });
-    return watch(name, (e, used) => {
-      add([e]);
-      setUsage(used);
-    }, (on) => {
-      setLive(on);
-      // Fetch on every (re)connect, so requests made while offline are not missed.
-      if (on) listRequests(name).then((r) => add(r.requests), fail);
+    return watch(name, {
+      onEntry: (e, used) => {
+        add([e]);
+        setUsage(used);
+      },
+      onTunnel: setTunnel,
+      onStatus: (on) => {
+        setLive(on);
+        if (!on) return;
+        // Fetch on every (re)connect, so what happened while offline is not missed.
+        listRequests(name).then((r) => add(r.requests), fail);
+        loadConfig(name).then((r) => setTunnel(r.tunnel), fail);
+      },
     });
   }, [name]);
 
@@ -104,6 +113,7 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
         </section>
         <section>
           {draft && <Rules draft={draft} onDraft={setDraft} onSave={async (next) => (await saveConfig(name, next)).config} />}
+          {tunnel && <Tunnel name={name} status={tunnel} onStatus={setTunnel} />}
           <div className="bar">
             <h2>Durum</h2>
             <button onClick={() => loadConfig(name).then((r) => setState(r.state))}>Yenile</button>
@@ -118,6 +128,7 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
 
 const OUTCOME: Record<string, string> = {
   mock: "kural", proxy: "iletildi", unmatched: "eşleşmedi", preflight: "CORS",
+  tunnel: "tünel", "tunnel-error": "tünel hatası",
   "proxy-error": "iletim hatası", "template-error": "şablon hatası",
 };
 
