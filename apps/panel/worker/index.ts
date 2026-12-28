@@ -10,6 +10,11 @@ const MAX_ENDPOINTS = 20;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // The session cookie is only accepted over HTTPS. Local runs use plain HTTP.
+    if (url.protocol === "http:" && url.hostname !== "localhost") {
+      url.protocol = "https:";
+      return Response.redirect(url.href, 308);
+    }
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
 
     // Other Workers on the account share this site, so SameSite alone does not stop
