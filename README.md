@@ -42,10 +42,10 @@ Worker'da yer almaz. Sağlayıcıya kaydedilecek dönüş adresi `<NEON_AUTH_URL
 ## Dağıtım
 
 `main` dalına her gönderim iki Worker'ı da Cloudflare Workers Builds ile dağıtır.
-Panelin adresi https://mock.8ap.io. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
+Panelin adresi https://app.intercede.tech. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
 (Workers, Domains), dağıtım ayarlarında yer almaz. Adres değişirse Neon Auth'un güvenilen alan adlarına da eklenir.
-Mock adresleri https://mocksrv.8ap.io/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
-adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değiştirebilir. Eski `workers.dev` adresi de çalışır.
+Mock adresleri https://mock.intercede.tech/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
+adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değiştirebilir. Eski `mock.8ap.io`, `mocksrv.8ap.io` ve `workers.dev` adresleri de çalışır.
 `8ap.io` altındaki diğer kayıtlar başka uygulamalara aittir.
 
 `beehive-panel` şu secret değerlerini bekler:

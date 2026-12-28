@@ -12,5 +12,5 @@
   // Without it, endpoints are served at /m/<name>/.
   // MOCK_HOSTS: this Worker's own host names, space separated. Proxy rules may not point at them.
   // DAILY_REQUESTS: requests one endpoint answers per UTC day.
-  "vars": { "MOCK_DOMAIN": "", "MOCK_HOSTS": "mocksrv.8ap.io beehive-mock.mssems.workers.dev", "DAILY_REQUESTS": 10000 }
+  "vars": { "MOCK_DOMAIN": "", "MOCK_HOSTS": "mock.intercede.tech mocksrv.8ap.io beehive-mock.mssems.workers.dev", "DAILY_REQUESTS": 10000 }
 }
