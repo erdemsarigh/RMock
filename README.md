@@ -42,7 +42,7 @@ Worker'da yer almaz. Sağlayıcıya kaydedilecek dönüş adresi `<NEON_AUTH_URL
 ## Dağıtım
 
 `main` dalına her gönderim iki Worker'ı da Cloudflare Workers Builds ile dağıtır.
-Panelin adresi https://8ap.io. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
+Panelin adresi https://mock.8ap.io. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
 (Workers, Domains), dağıtım ayarlarında yer almaz. Adres değişirse Neon Auth'un güvenilen alan adlarına da eklenir.
 `8ap.io` altındaki diğer kayıtlar başka uygulamalara aittir.
 
