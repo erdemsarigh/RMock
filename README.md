@@ -10,7 +10,7 @@ adreslerde bu ad geçer.
 | `packages/engine` | Kural şeması, eşleştirme, Liquid şablonları, proxy hedef denetimi |
 | `packages/openapi` | OpenAPI 3 ve Swagger 2 belgesinden kural üretimi, tarayıcıda çalışır |
 | `apps/mock` | `beehive-mock` Worker'ı ve endpoint başına bir Durable Object |
-| `apps/panel` | `beehive-panel` Worker'ı: React arayüzü, giriş ve yönetim API'si |
+| `apps/panel` | `beehive-panel` Worker'ı: React arayüzü, giriş, yönetim API'si ve tanıtım sayfası |
 | `apps/panel/migrations` | Neon tabloları, sırayla ve elle uygulanır |
 
 Mock trafiği ve panel ayrı adreslerde çalışır, böylece mock içeriği panelin verilerine erişemez.
@@ -44,6 +44,9 @@ Worker'da yer almaz. Sağlayıcıya kaydedilecek dönüş adresi `<NEON_AUTH_URL
 `main` dalına her gönderim iki Worker'ı da Cloudflare Workers Builds ile dağıtır.
 Panelin adresi https://app.intercede.tech. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
 (Workers, Domains), dağıtım ayarlarında yer almaz. Adres değişirse Neon Auth'un güvenilen alan adlarına da eklenir.
+Tanıtım sayfası https://www.intercede.tech adresindedir (`apps/panel/landing.html`). Aynı `beehive-panel` Worker'ı bu alan
+adında yalnızca sayfayı sunar, panel ve API orada açılmaz. `intercede.tech` buraya yönlenir (`apps/panel/worker/site.ts`). Yerelde
+http://localhost:8787/landing adresinde görünür. Sayfadaki sınırlar aşağıdaki tabloyla aynı tutulmalıdır.
 Mock adresleri https://mock.intercede.tech/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
 adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değiştirebilir. Eski `mock.8ap.io`, `mocksrv.8ap.io` ve `workers.dev` adresleri de çalışır.
 `8ap.io` altındaki diğer kayıtlar başka uygulamalara aittir.
