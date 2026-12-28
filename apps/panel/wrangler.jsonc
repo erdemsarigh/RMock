@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "beehive-panel",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "durable_objects": {
+    "bindings": [{ "name": "ENDPOINTS", "class_name": "Endpoint", "script_name": "beehive-mock" }]
+  },
+  // Base address shown to users; "{name}" is replaced with the endpoint name.
+  "vars": { "MOCK_URL": "https://beehive-mock.mssems.workers.dev/m/{name}" }
+  // Secret: CREATE_KEY, required to create endpoints. See README.
+}

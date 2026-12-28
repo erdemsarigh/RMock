@@ -1,0 +1,14 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "beehive-mock",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "ENDPOINTS", "class_name": "Endpoint" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Endpoint"] }],
+  // Set to the mock domain (e.g. "example.dev") to serve <name>.example.dev.
+  // Without it, endpoints are served at /m/<name>/.
+  "vars": { "MOCK_DOMAIN": "" }
+}

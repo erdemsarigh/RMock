@@ -1,0 +1,28 @@
+{
+  "name": "beehive",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @bee/panel",
+    "deploy": "npm run build && wrangler deploy -c apps/mock/wrangler.jsonc && wrangler deploy -c apps/panel/wrangler.jsonc",
+    "dev:mock": "wrangler dev -c apps/mock/wrangler.jsonc --port 8788",
+    "dev:panel": "npm run build && wrangler dev -c apps/panel/wrangler.jsonc --port 8787 --var MOCK_URL:http://localhost:8788/m/{name}",
+    "e2e": "node scripts/e2e.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
