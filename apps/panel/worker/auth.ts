@@ -78,7 +78,7 @@ export async function startSocial(request: Request, env: Env): Promise<Response>
   const challenge = res.headers.getSetCookie().map((c) => c.split(";")[0]!).filter((c) => c.startsWith("__Secure-neon-auth.session_chall"));
   if (!url || challenge.length === 0) {
     console.error("social sign-in failed to start", provider, res.status, text.slice(0, 500));
-    return res.status === 404
+    return text.includes("PROVIDER_NOT_SUPPORTED")
       ? json(503, { error: "Bu giriş yöntemi henüz kurulmadı. E-posta koduyla girebilirsin." })
       : json(502, { error: "Giriş başlatılamadı, biraz sonra yeniden dene." });
   }

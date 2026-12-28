@@ -47,7 +47,7 @@ createServer(async (req, res) => {
       return send(200, { user }, { "set-cookie": `${COOKIE}=${t}; Path=/; HttpOnly; Secure; SameSite=None` });
     }
     case "/auth/sign-in/social": {
-      if (body.provider !== "google") return send(404, { code: "PROVIDER_NOT_FOUND" });
+      if (body.provider !== "google") return send(400, { code: "PROVIDER_NOT_SUPPORTED" });
       const challenge = randomUUID();
       const next = new URL("/provider", url);
       next.search = new URLSearchParams({ challenge, back: body.callbackURL }).toString();
