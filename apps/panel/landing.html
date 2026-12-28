@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Mock: Beeceptor alternatifi sahte API sunucusu</title>
-    <meta name="description" content="Kod yazmadan gerçek bir HTTPS adresinden yanıt veren sahte API kur, gelen istekleri canlı izle. Beeceptor'a Türkçe bir alternatif." />
+    <title>Mock: mock APIs without writing code</title>
+    <meta name="description" content="Set up a mock API on a real HTTPS address without writing code, and watch requests arrive live." />
     <link rel="canonical" href="https://www.intercede.tech/" />
     <meta property="og:type" content="website" />
-    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://www.intercede.tech/" />
-    <meta property="og:title" content="Mock: Beeceptor alternatifi sahte API sunucusu" />
-    <meta property="og:description" content="Kod yazmadan sahte API kur, gelen istekleri canlı izle." />
+    <meta property="og:title" content="Mock: mock APIs without writing code" />
+    <meta property="og:description" content="Set up a mock API without writing code and watch requests arrive live." />
     <meta property="og:image" content="https://www.intercede.tech/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#ffc21a" />
@@ -21,125 +21,106 @@
     <div class="hero">
       <header class="wrap top">
         <a class="logo" href="/">Mock</a>
-        <nav aria-label="Sayfa">
-          <a class="hide" href="#ozellikler">Özellikler</a>
-          <a class="hide" href="#karsilastirma">Beeceptor ile farkı</a>
-          <a class="button" href="https://app.intercede.tech">Giriş yap</a>
+        <nav aria-label="Page">
+          <a class="hide" href="#features">Features</a>
+          <a class="button" href="https://app.intercede.tech">Sign in</a>
         </nav>
       </header>
       <main class="wrap intro">
-        <h1>API beklemeden entegrasyona başla</h1>
+        <h1>Start integrating before the API is ready</h1>
         <div>
-          <p>Mock ile kod yazmadan, gerçek bir HTTPS adresinden yanıt veren sahte API kurarsın. Uygulamanın gönderdiği her isteği de canlı izlersin. Beeceptor'a Türkçe bir alternatif.</p>
-          <p class="actions"><a class="button" href="mailto:info@intercede.tech?subject=Mock%20davet%20kodu%20talebi&amp;body=Merhaba%2C%0A%0AMock%20i%C3%A7in%20davet%20kodu%20rica%20ediyorum.%0A%0AAd%C4%B1m%3A%20%0AKullan%C4%B1m%20amac%C4%B1m%3A%20">Davet kodu talep et</a> <a href="https://app.intercede.tech">Kodum var, panele git</a></p>
+          <p>Mock gives you a fake API that answers from a real HTTPS address, with no code to write. You also see every request your app sends, live.</p>
+          <p class="actions"><a class="button" href="mailto:info@intercede.tech?subject=Mock%20invite%20code%20request&amp;body=Hi%2C%0A%0AI%20would%20like%20an%20invite%20code%20for%20Mock.%0A%0AMy%20name%3A%20%0AWhat%20I%20will%20use%20it%20for%3A%20">Request an invite code</a> <a href="https://app.intercede.tech">I have a code, open the dashboard</a></p>
         </div>
       </main>
 
       <section class="wrap" aria-labelledby="demo-title">
         <div class="demo" id="demo">
           <div class="demo-head">
-            <h2 id="demo-title">Burada dene</h2>
-            <div class="presets" role="group" aria-label="Örnek seç">
-              <button type="button" data-preset="path" aria-pressed="true">Sipariş getir</button>
-              <button type="button" data-preset="state" aria-pressed="false">Durumu değişen ödeme</button>
-              <button type="button" data-preset="error" aria-pressed="false">Yavaş ve hatalı servis</button>
+            <h2 id="demo-title">Try it here</h2>
+            <div class="presets" role="group" aria-label="Choose an example">
+              <button type="button" data-preset="path" aria-pressed="true">Get an order</button>
+              <button type="button" data-preset="state" aria-pressed="false">Payment that changes state</button>
+              <button type="button" data-preset="error" aria-pressed="false">Slow, failing service</button>
             </div>
           </div>
           <div class="demo-cols">
             <form id="rule" class="pane">
-              <h3>Kural</h3>
+              <h3>Rule</h3>
               <div class="line">
-                <label>Metot<select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select></label>
-                <label class="grow">Yol<input name="path" value="/siparisler/:id" spellcheck="false" autocomplete="off" /></label>
+                <label>Method<select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select></label>
+                <label class="grow">Path<input name="path" value="/orders/:id" spellcheck="false" autocomplete="off" /></label>
               </div>
               <div class="line">
-                <label>Durum kodu<input name="status" type="number" min="200" max="599" value="200" /></label>
-                <label>Gecikme (ms)<input name="delay" type="number" min="0" max="5000" step="100" value="0" /></label>
+                <label>Status code<input name="status" type="number" min="200" max="599" value="200" /></label>
+                <label>Delay (ms)<input name="delay" type="number" min="0" max="5000" step="100" value="0" /></label>
               </div>
-              <label>Yanıt gövdesi<textarea name="body" rows="7" spellcheck="false"></textarea></label>
+              <label>Response body<textarea name="body" rows="7" spellcheck="false"></textarea></label>
             </form>
             <div class="pane out">
-              <h3>İstek</h3>
+              <h3>Request</h3>
               <form id="request" class="line">
-                <select name="method" aria-label="İstek metodu"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
-                <input class="grow" name="path" aria-label="İstek yolu" value="/siparisler/42" spellcheck="false" autocomplete="off" />
-                <button class="button">Gönder</button>
+                <select name="method" aria-label="Request method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
+                <input class="grow" name="path" aria-label="Request path" value="/orders/42" spellcheck="false" autocomplete="off" />
+                <button class="button">Send</button>
               </form>
               <div aria-live="polite">
-                <p class="status" id="status">Yanıt burada görünecek.</p>
-                <pre id="response" tabindex="0" aria-label="Yanıt gövdesi" hidden></pre>
+                <p class="status" id="status">The response will appear here.</p>
+                <pre id="response" tabindex="0" aria-label="Response body" hidden></pre>
               </div>
-              <h3>Gelen istekler</h3>
-              <ol id="log"><li class="none">Henüz istek yok.</li></ol>
+              <h3>Incoming requests</h3>
+              <ol id="log"><li class="none">No requests yet.</li></ol>
             </div>
           </div>
         </div>
-        <p class="note">Bu örnek Mock'un kendi kural motorunu tarayıcında çalıştırır, sunucuya istek göndermez.</p>
+        <p class="note">This example runs Mock's own rule engine in your browser. It sends nothing to a server.</p>
       </section>
     </div>
 
-    <div class="wrap features" id="ozellikler">
+    <div class="wrap features" id="features">
       <section>
         <div>
-          <h2>Yanıtı isteğe göre kur</h2>
-          <p>Kuralları formdan tanımlarsın. Mock yukarıdan aşağı bakar ve uyan ilk kuralın yanıtını döner.</p>
+          <h2>Shape the response to the request</h2>
+          <p>You define rules in a form. Mock checks them from top to bottom and answers with the first one that matches.</p>
         </div>
         <dl>
-          <div><dt>Koşullar</dt><dd>Metot, yol, sorgu parametresi, başlık veya JSON gövdesindeki bir alana göre farklı yanıt ver.</dd></div>
-          <div><dt>Şablonlar</dt><dd>İstekten gelen değeri yanıta yaz, isim, şehir, e-posta ve UUID gibi alanları rastgele doldur.</dd></div>
-          <div><dt>Durum</dt><dd>Sayaç ve değer sakla. Aynı adres önce “bekliyor”, sonra “tamamlandı” diyebilsin.</dd></div>
-          <div><dt>Hata ve gecikme</dt><dd>İstediğin durum kodunu dön, yanıtı 30 saniyeye kadar geciktir.</dd></div>
+          <div><dt>Conditions</dt><dd>Answer differently by method, path, query parameter, header or a field in the JSON body.</dd></div>
+          <div><dt>Templates</dt><dd>Put values from the request into the response, and fill names, cities, emails and UUIDs with random data.</dd></div>
+          <div><dt>State</dt><dd>Keep counters and values, so the same address can say “pending” first and “completed” later.</dd></div>
+          <div><dt>Errors and delays</dt><dd>Return any status code from 200 to 599 and delay the response by up to 30 seconds.</dd></div>
         </dl>
       </section>
       <section>
         <div>
-          <h2>Uygulamanın ne gönderdiğini gör</h2>
-          <p>İstekler panele geldikleri anda düşer. Webhook denerken ayrı bir araca ihtiyacın kalmaz.</p>
+          <h2>See what your app sends</h2>
+          <p>Requests show up in the dashboard as they arrive, which also makes it a handy place to test webhooks.</p>
         </div>
         <dl>
-          <div><dt>Tüm ayrıntılar</dt><dd>Başlıklar, sorgu, istek gövdesi ve dönen yanıt tek yerde durur. Kimlik bilgisi taşıyan başlıklar gizlenir.</dd></div>
-          <div><dt>cURL</dt><dd>Bir isteği cURL komutu olarak kopyala ve terminalden yeniden gönder.</dd></div>
-          <div><dt>Yanıttan kural</dt><dd>Kaydedilen bir yanıtı kurala çevir, sonraki istekler de aynısını alsın.</dd></div>
+          <div><dt>Full details</dt><dd>Headers, query, request body and response sit in one place. Headers that carry credentials are masked.</dd></div>
+          <div><dt>cURL</dt><dd>Copy a request as a cURL command and send it again from your terminal.</dd></div>
+          <div><dt>Rules from responses</dt><dd>Turn a recorded response into a rule, so later requests get the same answer.</dd></div>
         </dl>
       </section>
       <section>
         <div>
-          <h2>Elindeki API ile birlikte kullan</h2>
-          <p>Hazır olan uçlar gerçek servise gitsin, eksik olanlara Mock yanıt versin.</p>
+          <h2>Use it alongside your real API</h2>
+          <p>Send finished routes to the real service and let Mock answer for the missing ones.</p>
         </div>
         <dl>
-          <div><dt>Yönlendirme</dt><dd>Tek bir kuralı veya hiçbir kurala uymayan istekleri gerçek API'ye ilet.</dd></div>
-          <div><dt>OpenAPI ve Swagger</dt><dd>JSON veya YAML belgeni yükle, kurallar örnek yanıtlarıyla oluşsun. Belge tarayıcında okunur.</dd></div>
-          <div><dt>Tarayıcıdan çağrı</dt><dd>CORS başlıkları hazır gelir, ön yüzden doğrudan istek atabilirsin.</dd></div>
+          <div><dt>Forwarding</dt><dd>Forward a single rule, or every request that matches no rule, to the real API.</dd></div>
+          <div><dt>OpenAPI and Swagger</dt><dd>Import a JSON or YAML document and get rules with sample responses. The file is read in your browser.</dd></div>
+          <div><dt>Browser calls</dt><dd>CORS headers are already set, so your front end can call it directly.</dd></div>
         </dl>
       </section>
     </div>
-
-    <section class="compare" id="karsilastirma">
-      <div class="wrap">
-        <h2>Beeceptor alternatifi arıyorsan</h2>
-        <p>Mock aynı işi Türkçe bir panelle yapar ve davet döneminde daha geniş sınırlar sunar.</p>
-        <div class="scroll" tabindex="0" role="region" aria-label="Mock ve Beeceptor karşılaştırması">
-          <table>
-            <thead><tr><td></td><th scope="col">Mock, davet dönemi</th><th scope="col">Beeceptor, ücretsiz plan</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Endpoint başına istek</th><td>Günde 10.000</td><td>Günde 50</td></tr>
-              <tr><th scope="row">Endpoint başına kural</th><td>500</td><td>3</td></tr>
-              <tr><th scope="row">Endpoint erişimi</th><td>Adres herkese açık, paneli yalnızca sahibi görür</td><td>Herkese açık</td></tr>
-              <tr><th scope="row">İstek geçmişi</th><td>Canlı akış ve son 100 istek</td><td>Yalnızca canlı akış</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="small">Beeceptor GraphQL, SOAP ve gRPC de destekler. Mock bugün HTTP ve JSON API'lere odaklanır. Beeceptor bilgileri 28 Aralık 2026'da <a href="https://beeceptor.com/pricing/" rel="nofollow">kendi fiyat sayfasından</a> alındı, Mock'un sınırları davet döneminden sonra değişebilir.</p>
-      </div>
-    </section>
 
     <section class="wrap end">
-      <h2>İlk endpoint'ini aç</h2>
-      <p>Mock şimdilik davetle açık. Kodunu <a href="mailto:info@intercede.tech?subject=Mock%20davet%20kodu%20talebi&amp;body=Merhaba%2C%0A%0AMock%20i%C3%A7in%20davet%20kodu%20rica%20ediyorum.%0A%0AAd%C4%B1m%3A%20%0AKullan%C4%B1m%20amac%C4%B1m%3A%20">info@intercede.tech</a> adresinden iste. Sonra Google, GitHub veya e-postana gelen kodla giriş yap, davet kodunu bir kez gir ve endpoint'ine bir ad ver.</p>
-      <p class="actions"><a class="button" href="mailto:info@intercede.tech?subject=Mock%20davet%20kodu%20talebi&amp;body=Merhaba%2C%0A%0AMock%20i%C3%A7in%20davet%20kodu%20rica%20ediyorum.%0A%0AAd%C4%B1m%3A%20%0AKullan%C4%B1m%20amac%C4%B1m%3A%20">Davet kodu talep et</a> <a href="https://app.intercede.tech">Kodum var, panele git</a></p>
+      <h2>Create your first endpoint</h2>
+      <p>Mock is invite-only for now. Ask for a code at <a href="mailto:info@intercede.tech?subject=Mock%20invite%20code%20request&amp;body=Hi%2C%0A%0AI%20would%20like%20an%20invite%20code%20for%20Mock.%0A%0AMy%20name%3A%20%0AWhat%20I%20will%20use%20it%20for%3A%20">info@intercede.tech</a>. Then sign in with Google, GitHub or a code sent to your email, enter the invite code once and name your endpoint. The dashboard is currently in Turkish.</p>
+      <p>During the invite period you can open 20 endpoints, each with up to 500 rules and 10,000 requests a day.</p>
+      <p class="actions"><a class="button" href="mailto:info@intercede.tech?subject=Mock%20invite%20code%20request&amp;body=Hi%2C%0A%0AI%20would%20like%20an%20invite%20code%20for%20Mock.%0A%0AMy%20name%3A%20%0AWhat%20I%20will%20use%20it%20for%3A%20">Request an invite code</a> <a href="https://app.intercede.tech">I have a code, open the dashboard</a></p>
     </section>
-    <footer class="wrap">Beeceptor, sahibinin markasıdır. Mock'un Beeceptor ile bir bağlantısı yoktur.</footer>
+    <footer class="wrap"><a href="mailto:info@intercede.tech">info@intercede.tech</a></footer>
     <script type="module" src="/src/landing.ts"></script>
   </body>
 </html>
