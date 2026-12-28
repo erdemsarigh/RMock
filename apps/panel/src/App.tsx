@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  createEndpoint, listEndpoints, loadMe, redeemInvite, sendCode, signIn, signOut, type Endpoint, type Me,
+  createEndpoint, listEndpoints, loadMe, redeemInvite, sendCode, signIn, signOut, startSocial, type Endpoint, type Me, type Provider,
 } from "./api.ts";
 import { Dashboard } from "./Dashboard.tsx";
 
@@ -52,6 +52,43 @@ function useSubmit(action: () => Promise<unknown>) {
   return { busy, submit, problem: error && <p className="error" role="alert">{error}</p> };
 }
 
+const SOCIAL: [Provider, string][] = [["google", "Google ile devam et"], ["github", "GitHub ile devam et"]];
+
+/** Set by the server when a Google or GitHub sign-in did not work out. */
+const SOCIAL_PROBLEMS: Record<string, string> = {
+  hata: "Giriş tamamlanamadı. Yeniden dene veya e-posta koduyla gir.",
+  dogrulanmamis: "Bu hesabın e-posta adresi doğrulanmamış. Adresi doğrula veya e-posta koduyla gir.",
+};
+
+function Social() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(() => SOCIAL_PROBLEMS[new URLSearchParams(location.search).get("giris") ?? ""] ?? "");
+  useEffect(() => {
+    if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+    // The browser's back button can bring this page back as it was left.
+    const onShow = () => setBusy(false);
+    addEventListener("pageshow", onShow);
+    return () => removeEventListener("pageshow", onShow);
+  }, []);
+  const go = async (provider: Provider) => {
+    setBusy(true);
+    setError("");
+    try {
+      location.assign((await startSocial(provider)).url);
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      {error && <p className="error" role="alert">{error}</p>}
+      {SOCIAL.map(([provider, label]) => <button key={provider} disabled={busy} onClick={() => go(provider)}>{label}</button>)}
+      <p className="muted or">veya e-posta koduyla</p>
+    </>
+  );
+}
+
 function SignIn({ onDone }: { onDone: () => Promise<void> }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -69,7 +106,8 @@ function SignIn({ onDone }: { onDone: () => Promise<void> }) {
     <Card title="Mock">
       <p>{sent
         ? <><b>{email}</b> adresine bir kod gönderdik. Gelmediyse istenmeyen klasörüne bak.</>
-        : "Sahte API adresi oluştur, gelen istekleri canlı izle. Giriş için e-posta adresine kod göndeririz."}</p>
+        : "Sahte API adresi oluştur, gelen istekleri canlı izle."}</p>
+      {!sent && <Social />}
       <form onSubmit={submit}>
         {sent ? (
           <label>Kod

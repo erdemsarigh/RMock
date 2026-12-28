@@ -1,6 +1,6 @@
 /**
- * Stand-in for Neon and the Claude API in local runs and CI: Postgres over HTTP (PGlite), the four
- * auth calls the panel makes, and one canned rule draft. Every sign-in code is 123456. Keeps nothing on disk.
+ * Stand-in for Neon in local runs and CI: Postgres over HTTP (PGlite) and the auth calls the panel
+ * makes. Every sign-in code is 123456. Google sign-in succeeds at once; GitHub is not set up. Keeps nothing on disk.
  */
 import { PGlite } from "@electric-sql/pglite";
 import { randomUUID } from "node:crypto";
@@ -14,6 +14,9 @@ for (const file of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f
 const users = new Map<string, { id: string; email: string }>();
 const sessions = new Map<string, { id: string; email: string }>();
 const COOKIE = "__Secure-neon-auth.session_token";
+const CHALLENGE = "__Secure-neon-auth.session_challange";
+/** Verifiers handed out after a social sign-in, with the challenge they belong to. */
+const verifiers = new Map<string, { challenge: string; user: { id: string; email: string; emailVerified: boolean } }>();
 
 createServer(async (req, res) => {
   let text = "";
@@ -23,7 +26,8 @@ createServer(async (req, res) => {
     res.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(value));
   const token = new RegExp(`${COOKIE}=([^;]+)`).exec(req.headers.cookie ?? "")?.[1] ?? "";
 
-  switch (req.url!.split("?")[0]) {
+  const url = new URL(req.url!, "http://localhost:8790");
+  switch (url.pathname) {
     case "/sql":
       try {
         const r = await db.query(body.query, body.params, { rowMode: "array" });
@@ -42,29 +46,39 @@ createServer(async (req, res) => {
       sessions.set(t, user);
       return send(200, { user }, { "set-cookie": `${COOKIE}=${t}; Path=/; HttpOnly; Secure; SameSite=None` });
     }
+    case "/auth/sign-in/social": {
+      if (body.provider !== "google") return send(404, { code: "PROVIDER_NOT_FOUND" });
+      const challenge = randomUUID();
+      const next = new URL("/provider", url);
+      next.search = new URLSearchParams({ challenge, back: body.callbackURL }).toString();
+      return send(200, { url: next.href, redirect: false }, { "set-cookie": `${CHALLENGE}=${challenge}; Path=/; HttpOnly; Secure; SameSite=None` });
+    }
+    case "/provider": {
+      // The provider's page and Neon's callback in one step. Tests pick the account with ?email= and ?unverified=.
+      const email = url.searchParams.get("email") ?? "google@example.com";
+      const verifier = randomUUID();
+      const user = { id: users.get(email)?.id ?? randomUUID(), email, emailVerified: !url.searchParams.has("unverified") };
+      users.set(email, user);
+      verifiers.set(verifier, { challenge: url.searchParams.get("challenge")!, user });
+      const back = new URL(url.searchParams.get("back")!);
+      back.searchParams.set("neon_auth_session_verifier", verifier);
+      return res.writeHead(302, { location: back.href }).end();
+    }
     case "/auth/get-session":
+      if (url.searchParams.has("neon_auth_session_verifier")) {
+        const verifier = url.searchParams.get("neon_auth_session_verifier")!;
+        const found = verifiers.get(verifier);
+        if (!found) return send(400, { code: "VERIFICATION_NOT_FOUND" });
+        if (!req.headers.cookie?.includes(`${CHALLENGE}=${found.challenge}`)) return send(400, { code: "SESSION_CHALLENGE_VALIDATION_FAILED" });
+        verifiers.delete(verifier);
+        const t = `${randomUUID()}.sig%3D`;
+        sessions.set(t, found.user);
+        return send(200, { user: found.user }, { "set-cookie": `${COOKIE}=${t}; Path=/; HttpOnly; Secure; SameSite=None` });
+      }
       return send(200, sessions.has(token) ? { user: sessions.get(token) } : null);
     case "/auth/sign-out":
       sessions.delete(token);
       return send(200, { success: true });
-    case "/anthropic/v1/messages": {
-      const prompt = String(body.messages[0].content);
-      const path = prompt === "bozuk" ? "no-slash" : "/taslak/:id";
-      const draft = {
-        rules: [{
-          name: prompt, method: "GET", path, state: [], status: 200, headers: [], delayMs: 0,
-          conditions: [{ source: "query", key: "dil", op: "equals", value: "tr" }],
-          body: '{ "id": "{{ request.params.id }}" }',
-        }],
-        note: "Bu yerel bir denemedir.",
-      };
-      return send(200, {
-        id: "msg_local", type: "message", role: "assistant", model: body.model, stop_sequence: null,
-        stop_reason: prompt === "ret" ? "refusal" : "end_turn",
-        content: prompt === "ret" ? [] : [{ type: "text", text: JSON.stringify(draft) }],
-        usage: { input_tokens: 1, output_tokens: 1 },
-      });
-    }
     default:
       send(404, {});
   }

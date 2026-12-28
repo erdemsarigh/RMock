@@ -1,5 +1,4 @@
-import { draftRules } from "./ai.ts";
-import { requestCode, sessionUser, signIn, signOut } from "./auth.ts";
+import { finishSocial, requestCode, sessionUser, signIn, signOut, startSocial } from "./auth.ts";
 import { countEndpoints, deleteEndpoint, grantAccess, hasAccess, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
 import { json, sha256, type Env } from "./util.ts";
 
@@ -31,6 +30,8 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   const at = `${request.method} ${url.pathname}`;
   if (at === "POST /api/auth/code") return requestCode(request, env);
   if (at === "POST /api/auth/sign-in") return signIn(request, env);
+  if (at === "POST /api/auth/social") return startSocial(request, env);
+  if (at === "GET /api/auth/callback") return finishSocial(request, env);
   if (at === "POST /api/auth/sign-out") return signOut(request, env);
 
   const user = await sessionUser(request, env);
@@ -43,7 +44,6 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   if (at === "GET /api/endpoints") return json(200, { endpoints: await listEndpoints(env, user.id) });
   if (at === "POST /api/endpoints") return create(request, env, user.id);
 
-  if (at === "POST /api/draft") return draftRules(request, env, user.id);
 
   const m = /^\/api\/endpoints\/([a-z0-9-]+)(?:\/(config|requests|state|live))?$/.exec(url.pathname);
   // The same answer for "not yours" and "does not exist" keeps names private.

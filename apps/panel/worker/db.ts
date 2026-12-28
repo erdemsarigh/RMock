@@ -37,15 +37,3 @@ export async function insertEndpoint(env: Env, name: string, userId: string): Pr
 export async function deleteEndpoint(env: Env, name: string): Promise<void> {
   await sql(env)`DELETE FROM endpoint WHERE name = ${name}`;
 }
-
-/** Counts one AI draft for today (UTC). Returns false when the user or everyone together is out of drafts. */
-export async function takeDraft(env: Env, userId: string, perUser: number, total: number): Promise<boolean> {
-  const rows = await sql(env)`
-    INSERT INTO ai_usage (user_id)
-    SELECT ${userId} WHERE (
-      SELECT coalesce(sum(drafts), 0) FROM ai_usage WHERE day = (now() AT TIME ZONE 'utc')::date
-    ) < ${total}::int
-    ON CONFLICT (user_id, day) DO UPDATE SET drafts = ai_usage.drafts + 1 WHERE ai_usage.drafts < ${perUser}::int
-    RETURNING drafts`;
-  return rows.length > 0;
-}

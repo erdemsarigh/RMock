@@ -36,6 +36,33 @@ assert.equal((await client(cookie.split("~")[0])("/api/me")).status, 401, "accep
 assert.equal((await client(`${cookie.slice(0, -1)}x`)("/api/me")).status, 401, "accepted a forged signature");
 assert.equal((await client(cookie, "http://localhost:8788")("/api/endpoints", "POST", { name })).status, 403);
 
+// Social sign-in: the browser that started it gets the session, and only with a verified address.
+const social = (provider: string) => guest("/api/auth/social", "POST", { provider });
+assert.equal((await social("github")).status, 503);
+assert.equal((await social("facebook")).status, 400);
+const provider = async (extra: string) => {
+  const started = await social("google");
+  const { url } = await started.json() as { url: string };
+  const back = (await fetch(url + extra, { redirect: "manual" })).headers.get("location")!;
+  return { pending: started.headers.getSetCookie()[0]!.split(";")[0]!, back: back.replace(PANEL, "") };
+};
+const follow = async (as: string, path: string) => {
+  const res = await fetch(PANEL + path, { headers: { cookie: as }, redirect: "manual" });
+  assert.equal(res.status, 302);
+  const session = res.headers.getSetCookie().find((c) => c.startsWith("__Host-beehive=") && !c.includes("Max-Age=0"));
+  return { to: res.headers.get("location"), session: session?.split(";")[0] };
+};
+const good = await provider(`&email=g-${run}@example.com`);
+assert.deepEqual(await follow("", good.back), { to: "/?giris=hata", session: undefined }, "a stolen link signed someone in");
+assert.deepEqual(await follow((await provider("")).pending, good.back), { to: "/?giris=hata", session: undefined });
+const viaGoogle = await follow(good.pending, good.back);
+assert.equal(viaGoogle.to, "/");
+assert.deepEqual(await (await client(viaGoogle.session)("/api/me")).json(), { email: `g-${run}@example.com`, access: false });
+assert.equal((await follow(good.pending, good.back)).to, "/?giris=hata", "a verifier worked twice");
+const unverified = await provider(`&email=u-${run}@example.com&unverified`);
+assert.deepEqual(await follow(unverified.pending, unverified.back), { to: "/?giris=dogrulanmamis", session: undefined });
+assert.equal((await follow(good.pending, "/api/auth/callback?error=access_denied")).to, "/?giris=hata");
+
 // Endpoints belong to the account that made them.
 assert.equal((await me("/api/endpoints", "POST", { name: "Bad Name" })).status, 400);
 assert.equal((await me("/api/endpoints", "POST", { name })).status, 201);
@@ -80,20 +107,6 @@ assert.deepEqual([statuses.filter((s) => s === 404).length, statuses.filter((s) 
 assert.ok(Number((await fetch(cappedUrl)).headers.get("retry-after")) > 0);
 const { usage } = await (await me(`/api/endpoints/${capped}/config`)).json() as { usage: { count: number; limit: number } };
 assert.deepEqual([usage.count, usage.limit], [200, 200]);
-
-// AI drafts: checked by the rule engine, never published by themselves, and capped per user and day.
-const draft = (prompt: string, as = me) => as("/api/draft", "POST", { prompt });
-assert.equal((await draft("x", guest)).status, 401);
-assert.equal((await draft("  ")).status, 400);
-const drafted = await (await draft("Tek kayıt")).json() as { rules: { match: { path: string; query: object[] } }[]; note: string };
-assert.equal(drafted.rules[0]!.match.path, "/taslak/:id");
-assert.equal(drafted.rules[0]!.match.query.length, 1);
-assert.equal((await draft("bozuk")).status, 502, "accepted a rule the engine refuses");
-assert.equal((await draft("ret")).status, 422);
-assert.equal(((await (await api("config")).json()) as { config: { rules: unknown[] } }).config.rules.length, config.rules.length);
-for (let i = 3; i < 20; i++) assert.equal((await draft("Tek kayıt")).status, 200, `draft ${i + 1}`);
-assert.equal((await draft("Tek kayıt")).status, 429);
-assert.equal((await draft("Tek kayıt", other)).status, 200);
 
 // Live stream: only the owner, and only from the panel's own origin.
 const connect = (headers: Record<string, string>) => new Promise<WebSocket>((ok, bad) => {

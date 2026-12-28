@@ -1,6 +1,7 @@
-import type { EndpointConfig, Rule, State } from "@bee/engine";
+import type { EndpointConfig, State } from "@bee/engine";
 
 export type Me = { email: string; access: boolean };
+export type Provider = "google" | "github";
 export type Endpoint = { name: string; created_at: string };
 export type LogEntry = {
   id: number; at: number; method: string; path: string;
@@ -31,6 +32,8 @@ export async function loadMe(): Promise<Me | null> {
 }
 export const sendCode = (email: string) => call<void>("POST", "auth/code", { email });
 export const signIn = (email: string, code: string) => call<void>("POST", "auth/sign-in", { email, code });
+/** Returns the provider's address, where the user approves the sign-in. */
+export const startSocial = (provider: Provider) => call<{ url: string }>("POST", "auth/social", { provider });
 export const signOut = () => call<void>("POST", "auth/sign-out");
 export const redeemInvite = (code: string) => call<void>("POST", "access", { code });
 
@@ -43,8 +46,6 @@ export const saveConfig = (name: string, config: EndpointConfig) =>
 export const listRequests = (name: string) => call<{ requests: LogEntry[] }>("GET", `endpoints/${name}/requests`);
 export const clearRequests = (name: string) => call<void>("DELETE", `endpoints/${name}/requests`);
 export const resetState = (name: string) => call<void>("DELETE", `endpoints/${name}/state`);
-
-export const draftRules = (prompt: string) => call<{ rules: Rule[]; note: string }>("POST", "draft", { prompt });
 
 const ENDPOINT_DELETED = 4404;
 

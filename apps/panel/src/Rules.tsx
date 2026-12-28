@@ -1,6 +1,6 @@
 import { MAX_RULES, type Condition, type EndpointConfig, type Rule, type StateOp } from "@bee/engine";
 import { useState } from "react";
-import { DraftForm, ImportForm } from "./AddRules.tsx";
+import { ImportForm } from "./ImportForm.tsx";
 
 const METHODS = ["ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const;
 
@@ -41,7 +41,7 @@ export function Rules({ draft, onDraft, onSave }: {
 }) {
   const { config, json } = draft;
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
-  const [adding, setAdding] = useState<"import" | "ai" | null>(null);
+  const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
   const setConfig = (next: EndpointConfig) => onDraft({ config: next, json: null });
@@ -64,7 +64,7 @@ export function Rules({ draft, onDraft, onSave }: {
   const save = () => guard(async () => {
     const saved = await onSave(json === null ? config : JSON.parse(json));
     onDraft({ config: saved, json: json === null ? null : toText(saved) });
-    setAdding(null);
+    setImporting(false);
     setMessage({ text: "Yayınlandı", bad: false });
   });
   const toggleJson = () => guard(() => onDraft(json === null ? { config, json: toText(config) } : { config: JSON.parse(json), json: null }));
@@ -73,25 +73,22 @@ export function Rules({ draft, onDraft, onSave }: {
     setRules([...config.rules, rule]);
     setOpen(rule.id);
   };
-  const add = (rules: Rule[], where: "top" | "bottom") => {
-    const result = addRules(draft, rules, where);
+  const add = (rules: Rule[]) => {
+    const result = addRules(draft, rules, "bottom");
     onDraft(result.draft);
     return result.message;
   };
-  const toggle = (what: "import" | "ai") => setAdding(adding === what ? null : what);
 
   return (
     <>
       <div className="bar">
         <h2>Kurallar <span className="muted">{config.rules.length}</span></h2>
         {json === null && <button onClick={addOne}>Kural ekle</button>}
-        <button aria-pressed={adding === "ai"} onClick={() => toggle("ai")}>AI ile oluştur</button>
-        <button aria-pressed={adding === "import"} onClick={() => toggle("import")}>OpenAPI aktar</button>
+        <button aria-pressed={importing} onClick={() => setImporting(!importing)}>OpenAPI aktar</button>
         <button onClick={toggleJson}>{json === null ? "JSON olarak düzenle" : "Forma dön"}</button>
         <button className="primary" onClick={save}>Yayınla</button>
       </div>
-      {adding === "ai" && <DraftForm onAdd={add} onClose={() => setAdding(null)} />}
-      {adding === "import" && <ImportForm onAdd={add} onClose={() => setAdding(null)} />}
+      {importing && <ImportForm onAdd={add} onClose={() => setImporting(false)} />}
       {message && <p className={message.bad ? "error" : "ok"} role="status">{message.text}</p>}
       {json !== null ? (
         <textarea className="code" rows={24} value={json} onChange={(e) => onDraft({ config, json: e.target.value })} spellCheck={false} />

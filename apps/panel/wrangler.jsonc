@@ -17,5 +17,5 @@
     "MOCK_URL": "https://beehive-mock.mssems.workers.dev/m/{name}",
     "NEON_AUTH_URL": "https://ep-wild-sun-bg7v3nzk.neonauth.c-9.eu-central-1.aws.neon.tech/neondb/auth"
   }
-  // Secrets: CREATE_KEY, DATABASE_URL, SESSION_SECRET, ANTHROPIC_API_KEY (optional). See README.
+  // Secrets: CREATE_KEY, DATABASE_URL, SESSION_SECRET. See README.
 }

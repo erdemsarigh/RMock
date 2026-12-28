@@ -20,7 +20,7 @@ Mock trafiği ve panel ayrı adreslerde çalışır, böylece mock içeriği pan
 ```sh
 npm install
 cp apps/panel/.dev.vars.example apps/panel/.dev.vars
-npm run dev:neon    # Neon ve Claude API'nin yerel yedeği; giriş kodu her zaman 123456
+npm run dev:neon    # Neon'un yerel yedeği; giriş kodu her zaman 123456
 npm run dev:mock    # http://localhost:8788, ayrı terminalde
 npm run dev:panel   # http://localhost:8787, ayrı terminalde
 npm run e2e
@@ -31,9 +31,13 @@ Yerel davet kodu `local-invite`.
 
 ## Giriş ve yetki
 
-Giriş, e-postaya gelen kodla yapılır. Kullanıcıları ve oturumları Neon'un yönetilen giriş hizmeti
+Giriş Google, GitHub veya e-postaya gelen kodla yapılır. Kullanıcıları ve oturumları Neon'un yönetilen giriş hizmeti
 tutar. Endpoint açmak için bir kez davet kodu gerekir. Her endpoint tek bir kullanıcıya aittir;
 sahipliği panel Worker'ı denetler, Durable Object çağırana güvenir.
+
+Google ve GitHub'ın Client ID ve Client Secret değerleri Neon'da, Settings > Auth altında durur; bu depoda veya
+Worker'da yer almaz. Sağlayıcıya kaydedilecek dönüş adresi `<NEON_AUTH_URL>/callback/google` ve
+`<NEON_AUTH_URL>/callback/github` biçimindedir. E-postası doğrulanmamış bir hesapla giriş kabul edilmez.
 
 ## Dağıtım
 
@@ -49,7 +53,6 @@ Panelin adresi https://8ap.io. Bu alan adı `beehive-panel` Worker'ına Cloudfla
 | `CREATE_KEY` | Davet kodu |
 | `SESSION_SECRET` | Oturum çerezinin imzası, rastgele ve uzun |
 | `DATABASE_URL` | Neon bağlantısı, yalnızca `migrations` içindeki tablolara yetkili rol |
-| `ANTHROPIC_API_KEY` | İsteğe bağlı. Yoksa AI taslağı kapalıdır, geri kalan her şey çalışır |
 
 Kendi alan adında `ad.alanadi.com` biçimi için `apps/mock/wrangler.jsonc` içindeki `MOCK_DOMAIN`
 doldurulur ve joker rota eklenir. `workers.dev` üzerinde adresler `/m/<ad>/` biçimindedir.
@@ -70,12 +73,6 @@ Yanıt gövdesi Liquid ile işlenir:
 | Endpoint başına dakikalık istek | 3.000 | `apps/mock/src/endpoint.ts` |
 | Kullanıcı başına endpoint | 20 | `apps/panel/worker/index.ts` |
 | Endpoint başına kural | 500 | `packages/engine/src/plain.ts` |
-| Günlük AI taslağı | kullanıcı başına 20, toplam 100 | `apps/panel/worker/ai.ts` |
-
-## AI taslağı
-
-Model yalnızca taslak hazırlanırken çalışır, mock istekleri yanıtlanırken çalışmaz. Taslak kural şemasıyla
-denetlenir ve kullanıcı yayınlayana kadar kaydedilmez. Kullanıcının yazdığı tarif Anthropic'e gönderilir.
 
 ## Şimdilik olmayanlar
 
