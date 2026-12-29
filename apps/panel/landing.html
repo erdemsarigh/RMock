@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RMock: mock APIs without writing code</title>
-    <meta name="description" content="Set up a mock API on a real HTTPS address without writing code, and watch requests arrive live." />
+    <meta name="description" content="Set up a mock API on a real HTTPS address without writing code, debug HTTP traffic live and receive webhooks on your own computer." />
     <link rel="canonical" href="https://www.rmock.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://www.rmock.app/" />
     <meta property="og:title" content="RMock: mock APIs without writing code" />
-    <meta property="og:description" content="Set up a mock API without writing code and watch requests arrive live." />
+    <meta property="og:description" content="Mock APIs, live HTTP debugging and a local tunnel for webhooks." />
     <meta property="og:image" content="https://www.rmock.app/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#ffc21a" />
@@ -22,7 +22,9 @@
       <header class="wrap top">
         <a class="logo" href="/">RMock</a>
         <nav aria-label="Page">
-          <a class="hide" href="#features">Features</a>
+          <a class="hide" href="#mocking">Mocking</a>
+          <a class="hide" href="#tunnel">Local tunnel</a>
+          <a class="hide" href="#debugging">HTTP debugging</a>
           <a class="stars" href="https://github.com/erdemsarigh/RMock" aria-label="RMock on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg><span>GitHub</span> <b data-stars hidden></b></a>
           <a class="button" href="https://app.rmock.app">Sign in</a>
         </nav>
@@ -30,7 +32,7 @@
       <main class="wrap intro">
         <h1>Start integrating before the API is ready</h1>
         <div>
-          <p>RMock gives you a fake API that answers from a real HTTPS address, with no code to write. You also see every request your app sends, live.</p>
+          <p>RMock gives you a fake API that answers from a real HTTPS address, with no code to write. Watch every request live, and pass the ones you choose to the real API or to your own computer.</p>
           <p class="actions"><a class="button" href="mailto:info@rmock.app?subject=RMock%20invite%20code%20request&amp;body=Hi%2C%0A%0AI%20would%20like%20an%20invite%20code%20for%20RMock.%0A%0AMy%20name%3A%20%0AWhat%20I%20will%20use%20it%20for%3A%20">Request an invite code</a> <a href="https://app.rmock.app">I have a code, open the dashboard</a></p>
         </div>
       </main>
@@ -78,45 +80,86 @@
       </section>
     </div>
 
-    <div class="wrap features" id="features">
-      <section>
+    <section class="wrap feature" id="mocking">
+      <div>
+        <h2>Shape the response to the request</h2>
+        <p>You define rules in a form, or edit them all as JSON. RMock checks them from top to bottom and answers with the first one that matches.</p>
+      </div>
+      <dl>
+        <div><dt>Conditions</dt><dd>Answer differently by method, path, query parameter, header or a field in the JSON body.</dd></div>
+        <div><dt>Templates</dt><dd>Put values from the request into the response, and fill names, cities, emails and UUIDs with random data.</dd></div>
+        <div><dt>State</dt><dd>Keep counters and values, so the same address can say “pending” first and “completed” later.</dd></div>
+        <div><dt>Errors and delays</dt><dd>Return any status code from 200 to 599 and delay the response by up to 30 seconds.</dd></div>
+        <div><dt>OpenAPI and Swagger</dt><dd>Import a JSON or YAML document and get a rule with a sample response for each operation. The file is read in your browser.</dd></div>
+        <div><dt>Browser calls</dt><dd>CORS headers are already set, so your front end can call the address directly.</dd></div>
+      </dl>
+    </section>
+
+    <section class="band" id="tunnel">
+      <div class="wrap feature">
         <div>
-          <h2>Shape the response to the request</h2>
-          <p>You define rules in a form. RMock checks them from top to bottom and answers with the first one that matches.</p>
+          <h2>Receive webhooks on your own computer</h2>
+          <p>The local tunnel sends requests from your RMock address to a service running on your machine, so a payment provider can reach the code you are still writing.</p>
         </div>
-        <dl>
-          <div><dt>Conditions</dt><dd>Answer differently by method, path, query parameter, header or a field in the JSON body.</dd></div>
-          <div><dt>Templates</dt><dd>Put values from the request into the response, and fill names, cities, emails and UUIDs with random data.</dd></div>
-          <div><dt>State</dt><dd>Keep counters and values, so the same address can say “pending” first and “completed” later.</dd></div>
-          <div><dt>Errors and delays</dt><dd>Return any status code from 200 to 599 and delay the response by up to 30 seconds.</dd></div>
+        <figure>
+          <pre tabindex="0" aria-label="Example of starting the tunnel"><i>$</i> curl -O https://app.rmock.app/rmock-tunnel.mjs
+<i>$</i> node rmock-tunnel.mjs --port 3000 --token &lt;token&gt;
+<span>Tunnel is open. Ctrl+C stops it.
+https://mock.rmock.app/m/my-shop -&gt; http://localhost:3000</span>
+
+POST /webhooks/payment <b>200</b> 41 ms
+POST /webhooks/refund <b class="bad">500</b> 18 ms</pre>
+          <figcaption>One file to download. It needs Node.js 22 or later.</figcaption>
+        </figure>
+        <dl class="across">
+          <div><dt>Mixes with your rules</dt><dd>Rules answer first. Only the requests that match none of them travel to your computer.</dd></div>
+          <div><dt>Stays where you point it</dt><dd>The tool only calls the host and port you give it, and nothing sent through the tunnel can change that.</dd></div>
+          <div><dt>Comes back by itself</dt><dd>If the connection drops, the tool reconnects. Renewing the token in the dashboard cuts off the old one.</dd></div>
         </dl>
-      </section>
-      <section>
-        <div>
-          <h2>See what your app sends</h2>
-          <p>Requests show up in the dashboard as they arrive, which also makes it a handy place to test webhooks.</p>
-        </div>
-        <dl>
-          <div><dt>Full details</dt><dd>Request and response headers, query, bodies and timing sit in one place. Headers that carry credentials are masked.</dd></div>
-          <div><dt>Search and export</dt><dd>Find past requests by text, method, status or time, and download them as a HAR file.</dd></div>
-          <div><dt>cURL</dt><dd>Copy a request as a cURL command and send it again from your terminal.</dd></div>
-          <div><dt>Rules from responses</dt><dd>Turn a recorded response into a rule, so later requests get the same answer.</dd></div>
-        </dl>
-      </section>
-      <section>
-        <div>
-          <h2>Use it alongside your real API</h2>
-          <p>Send finished routes to the real service and let RMock answer for the missing ones.</p>
-        </div>
-        <dl>
-          <div><dt>Forwarding</dt><dd>Forward a single rule, or every request that matches no rule, to the real API and watch the traffic live.</dd></div>
-          <div><dt>Failures on demand</dt><dd>Pick a request from the list and have it fail with a 401, 429, 500, 503 or a slow 504, or add delay to real responses.</dd></div>
-          <div><dt>Echo address</dt><dd>Call <code>https://mock.rmock.app/echo</code> to get your own request back as JSON. No account needed.</dd></div>
-          <div><dt>OpenAPI and Swagger</dt><dd>Import a JSON or YAML document and get rules with sample responses. The file is read in your browser.</dd></div>
-          <div><dt>Browser calls</dt><dd>CORS headers are already set, so your front end can call it directly.</dd></div>
-        </dl>
-      </section>
-    </div>
+      </div>
+    </section>
+
+    <section class="wrap feature" id="debugging">
+      <div>
+        <h2>Debug HTTP traffic as it happens</h2>
+        <p>Put RMock in front of a real API and use its address in your app. Every request and response shows up in the dashboard the moment it passes through.</p>
+      </div>
+      <figure class="traffic" aria-label="Example of recorded traffic">
+        <ul>
+          <li><b>GET</b><span class="grow">/orders/42</span><span>rule</span><em>200</em></li>
+          <li class="open"><b>POST</b><span class="grow">/payments</span><span>forwarded</span><em class="bad">402</em></li>
+        </ul>
+        <pre tabindex="0" aria-label="Details of the selected request"><i>Total 812 ms · real API 312 ms · added delay 500 ms</i>
+
+content-type: application/json
+authorization: •••
+
+{ "error": "card_declined" }</pre>
+        <ul>
+          <li><b>POST</b><span class="grow">/webhooks/payment</span><span>tunnel</span><em>200</em></li>
+        </ul>
+      </figure>
+      <dl class="across">
+        <div><dt>See where time goes</dt><dd>Each request shows the total time, the real API's share and any delay you added.</dd></div>
+        <div><dt>Search the history</dt><dd>Find requests by path, header or body text, method, status, outcome or time.</dd></div>
+        <div><dt>Export as HAR</dt><dd>Download what you found and open it in your browser's developer tools.</dd></div>
+        <div><dt>Repeat with cURL</dt><dd>Copy a request as a cURL command and send it again from your terminal.</dd></div>
+        <div><dt>Freeze a response</dt><dd>Turn a recorded response into a rule, so later requests get the same answer.</dd></div>
+        <div><dt>Fail on demand</dt><dd>Pick a request and make it return a 401, 429, 500 or 503, or time out with a slow 504.</dd></div>
+      </dl>
+    </section>
+
+    <section class="wrap feature ruled">
+      <div>
+        <h2>Fit it around the API you have</h2>
+        <p>Use the real service for the routes that are finished and RMock for the rest.</p>
+      </div>
+      <dl>
+        <div><dt>Forwarding</dt><dd>Send a single rule, or every request that matches no rule, to the real API, with extra delay if you want to test slow networks.</dd></div>
+        <div><dt>Echo address</dt><dd>Call <code>https://mock.rmock.app/echo</code> to get your own request back as JSON. It needs no account and records nothing.</dd></div>
+        <div><dt>Private dashboard</dt><dd>Only you see your endpoints, rules and traffic. Authorization, cookie and API key headers are masked in the history.</dd></div>
+      </dl>
+    </section>
 
     <section class="wrap end">
       <h2>Create your first endpoint</h2>

@@ -59,28 +59,53 @@ nav .stars { display: inline-flex; align-items: center; gap: .4rem; white-space:
 #log b { font-weight: 600; color: #8fe3a5; }
 #log .none, #log time { color: #c9c4b4; }
 
-.features { padding-block: 5.5rem 5rem; display: grid; gap: 4.5rem; }
-.features section { display: grid; grid-template-columns: 1fr 1.5fr; gap: 1.6rem 4rem; }
-.features section > div > p { margin-top: .9rem; color: var(--soft); max-width: 26rem; }
-.features dl > div { display: grid; grid-template-columns: 11rem 1fr; gap: .2rem 1.5rem; padding: .95rem 0; border-top: 1px solid var(--line); }
-.features dl > div:last-child { border-bottom: 1px solid var(--line); }
+.feature { display: grid; grid-template-columns: 1fr 1.5fr; gap: 2rem 4rem; padding-block: 5rem; }
+.feature > * { min-width: 0; }
+.feature > div > p { margin-top: .9rem; color: var(--soft); max-width: 27rem; }
+.feature dl > div { display: grid; grid-template-columns: 11rem 1fr; gap: .2rem 1.5rem; padding: .95rem 0; border-top: 1px solid var(--line); }
+.feature dl > div:last-child { border-bottom: 1px solid var(--line); }
+.feature .across { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.6rem 2.5rem; margin-top: 1rem; }
+.feature .across > div, .feature .across > div:last-child { display: block; padding: .9rem 0 0; border-bottom: 0; }
+.across dt { margin-bottom: .2rem; }
+.ruled { border-top: 1px solid var(--line); }
+.band { background: var(--ink); color: #fff; }
+.band .feature > div > p, .band dd, .band figcaption { color: #c9c4b4; }
+.band .feature dl > div { border-color: #4a4637; }
+.band :focus-visible, .traffic :focus-visible { outline-color: var(--honey); }
+figure { margin: 0; }
+figure pre { font: .86rem/1.7 var(--mono); overflow-x: auto; }
+figure i { font-style: normal; color: #c9c4b4; }
+figure b { font-weight: 600; } .band figure b { color: #8fe3a5; } .band figure b.bad { color: #ffa08f; }
+.band figure pre { background: #2a271e; border-radius: 12px; padding: 1.3rem 1.4rem; }
+.band figure span { color: var(--honey); }
+figcaption { margin-top: .7rem; font-size: .9rem; }
+.traffic { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; align-self: start; }
+.traffic ul { list-style: none; margin: 0; padding: 0; font: .86rem/1.5 var(--mono); }
+.traffic li { display: flex; gap: .9rem; padding: .7rem 1.1rem; }
+.traffic li span:not(.grow) { color: var(--soft); }
+.traffic li.open { background: var(--honey); } .traffic li.open span:not(.grow), .traffic li.open em.bad { color: var(--ink); }
+.traffic li .grow { overflow: hidden; text-overflow: ellipsis; }
+.traffic em { font-style: normal; font-weight: 600; color: #1b6e3c; } .traffic em.bad { color: #b3261e; }
+.traffic pre { background: var(--ink); color: #fff; padding: 1rem 1.1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 dt { font-weight: 700; }
-dd { color: #3d392e; }
+dd { color: #3d392e; } dd code { font: .9em var(--mono); overflow-wrap: anywhere; }
 
 .end { padding-block: 4.5rem; border-top: 1px solid var(--line); display: grid; gap: 1rem; justify-items: start; }
 .end p { max-width: 36rem; } .end .actions { margin-top: 0; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); font-size: .88rem; color: var(--soft); }
 
 @media (max-width: 52rem) {
-  .intro, .demo-cols, .features section { grid-template-columns: minmax(0, 1fr); }
+  .intro, .demo-cols, .feature { grid-template-columns: minmax(0, 1fr); }
   .intro { padding-block: 1.8rem 2rem; }
-  .features { padding-block: 3.5rem; gap: 3.2rem; }
+  .feature { padding-block: 3.4rem; }
+  .feature .across { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+  .hide { display: none; }
   .end { padding-block: 3.2rem; }
 }
 @media (max-width: 34rem) {
-  .hide { display: none; }
   nav { gap: .7rem; font-size: .9rem; } nav .button { padding: .6rem .8rem; } .stars svg { width: .95rem; height: .95rem; } nav .stars { gap: .3rem; }
-  .features dl > div { grid-template-columns: 1fr; }
+  .feature dl > div { grid-template-columns: 1fr; }
+  figure pre, .traffic ul { font-size: .8rem; } .traffic li { gap: .6rem; padding-inline: .8rem; }
   .pane, .demo-head { padding-inline: 1rem; }
   .pane input, .pane select, .pane textarea { font-size: 16px; }
   .pane select { width: 6.8rem; }
