@@ -3,9 +3,10 @@ import type { HeaderList } from "@bee/tunnel";
 import type { Decision, Endpoint, TunnelResult } from "./endpoint.ts";
 import type { BodyState } from "./log.ts";
 
+export { Account } from "./account.ts";
 export { Endpoint } from "./endpoint.ts";
 
-type Env = { ENDPOINTS: DurableObjectNamespace<Endpoint>; MOCK_DOMAIN: string; MOCK_HOSTS: string; DAILY_REQUESTS: number; ECHO_LIMIT: RateLimit };
+type Env = { ENDPOINTS: DurableObjectNamespace<Endpoint>; MOCK_DOMAIN: string; MOCK_HOSTS: string; ECHO_LIMIT: RateLimit };
 
 type Result = {
   response: Response;
@@ -98,6 +99,8 @@ export default {
       typeof result.body === "string" ? new TextEncoder().encode(result.body) : result.body,
       original.get("content-type"),
     );
+    const traffic = headSize(request.url, req.headers) + (bytes?.byteLength ?? MAX_REQUEST_BODY)
+      + headSize("", Object.fromEntries(response.headers)) + (response.body && req.method !== "HEAD" ? answered.size : 0);
     ctx.waitUntil(
       stub.record({
         at: started,
@@ -125,7 +128,7 @@ export default {
         upstreamMs,
         delayMs,
         durationMs: Date.now() - started,
-      }),
+      }, traffic),
     );
     return response;
   },
@@ -269,6 +272,11 @@ async function readLimited(stream: ReadableStream<Uint8Array> | null, limit: num
     at += c.byteLength;
   }
   return out;
+}
+
+/** Roughly what the first line and the headers take up, without what Cloudflare added. */
+function headSize(line: string, headers: Record<string, string>): number {
+  return Object.entries(headers).reduce((n, [k, v]) => (isEdgeHeader(k) && k !== "host" ? n : n + k.length + v.length + 4), line.length);
 }
 
 function maskHeaders(headers: Record<string, string>): Record<string, string> {

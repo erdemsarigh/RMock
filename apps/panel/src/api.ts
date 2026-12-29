@@ -1,14 +1,14 @@
 import type { EndpointConfig, State } from "@bee/engine";
 import type { BodyState, LogEntry } from "../../mock/src/log.ts";
 
-export type Me = { email: string; access: boolean };
+export type Me = { email: string };
 export type Provider = "google" | "github";
 export type Endpoint = { name: string; created_at: string };
 export type { BodyState, LogEntry };
 export type Loaded = { config: EndpointConfig; state: State; usage: Usage; url: string; tunnel: TunnelStatus };
 /** `enabled`: a token exists. `connected`: a CLI is on the other end right now. */
 export type TunnelStatus = { enabled: boolean; connected: boolean };
-/** Requests answered today (UTC). */
+/** Bytes that went through all of the user's endpoints today (UTC). */
 export type Usage = { day: string; count: number; limit: number };
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -34,7 +34,6 @@ export const signIn = (email: string, code: string) => call<void>("POST", "auth/
 /** Returns the provider's address, where the user approves the sign-in. */
 export const startSocial = (provider: Provider) => call<{ url: string }>("POST", "auth/social", { provider });
 export const signOut = () => call<void>("POST", "auth/sign-out");
-export const redeemInvite = (code: string) => call<void>("POST", "access", { code });
 
 export const listEndpoints = () => call<{ endpoints: Endpoint[] }>("GET", "endpoints");
 export const createEndpoint = (name: string) => call<{ name: string }>("POST", "endpoints", { name });

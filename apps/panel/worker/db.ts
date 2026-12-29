@@ -6,21 +6,8 @@ function sql(env: Env) {
   return neon(env.DATABASE_URL);
 }
 
-export async function hasAccess(env: Env, userId: string): Promise<boolean> {
-  return (await sql(env)`SELECT 1 FROM beta_access WHERE user_id = ${userId}`).length > 0;
-}
-
-export async function grantAccess(env: Env, userId: string): Promise<void> {
-  await sql(env)`INSERT INTO beta_access (user_id) VALUES (${userId}) ON CONFLICT DO NOTHING`;
-}
-
 export async function listEndpoints(env: Env, userId: string) {
   return sql(env)`SELECT name, created_at FROM endpoint WHERE owner_id = ${userId} ORDER BY created_at DESC`;
-}
-
-export async function countEndpoints(env: Env, userId: string): Promise<number> {
-  const rows = await sql(env)`SELECT count(*)::int AS n FROM endpoint WHERE owner_id = ${userId}`;
-  return rows[0]!.n as number;
 }
 
 export async function ownsEndpoint(env: Env, name: string, userId: string): Promise<boolean> {

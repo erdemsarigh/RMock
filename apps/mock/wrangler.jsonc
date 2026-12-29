@@ -6,13 +6,13 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
-  "durable_objects": { "bindings": [{ "name": "ENDPOINTS", "class_name": "Endpoint" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Endpoint"] }],
+  "durable_objects": { "bindings": [{ "name": "ENDPOINTS", "class_name": "Endpoint" }, { "name": "ACCOUNTS", "class_name": "Account" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Endpoint"] }, { "tag": "v2", "new_sqlite_classes": ["Account"] }],
   // Requests per minute one address may send to /echo.
   "ratelimits": [{ "name": "ECHO_LIMIT", "namespace_id": "84202", "simple": { "limit": 60, "period": 60 } }],
   // Set to the mock domain (e.g. "example.dev") to serve <name>.example.dev.
   // Without it, endpoints are served at /m/<name>/.
   // MOCK_HOSTS: this Worker's own host names, space separated. Proxy rules may not point at them.
-  // DAILY_REQUESTS: requests one endpoint answers per UTC day.
-  "vars": { "MOCK_DOMAIN": "", "MOCK_HOSTS": "mock.rmock.app mocksrv.8ap.io beehive-mock.mssems.workers.dev", "DAILY_REQUESTS": 10000 }
+  // DAILY_TRAFFIC: bytes all of one user's endpoints may receive and send per UTC day.
+  "vars": { "MOCK_DOMAIN": "", "MOCK_HOSTS": "mock.rmock.app mocksrv.8ap.io beehive-mock.mssems.workers.dev", "DAILY_TRAFFIC": 500000000 }
 }

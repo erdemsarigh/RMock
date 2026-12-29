@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { MAX_RULES } from "./plain.ts";
 
 const condition = z.object({
   /** Header/query name, or a dot path into the JSON body (`user.id`, `items.0.sku`). */
@@ -45,7 +44,7 @@ export const ruleSchema = z.object({
 });
 
 export const configSchema = z.object({
-  rules: z.array(ruleSchema).max(MAX_RULES)
+  rules: z.array(ruleSchema)
     .refine((r) => new Set(r.map((x) => x.id)).size === r.length, "rule ids must be unique"),
   /** Base URL that receives requests no rule matched. Null answers 404 instead. */
   fallbackTarget: z.string().max(2000).nullable().default(null),

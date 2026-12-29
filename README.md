@@ -11,7 +11,7 @@ and the `workers.dev` addresses use it.
 | `packages/openapi` | Builds rules from OpenAPI 3 and Swagger 2 documents, runs in the browser |
 | `packages/tunnel` | Message and token formats shared by both ends of the tunnel |
 | `apps/cli` | Local tunnel tool; the dashboard serves it as a single file at `/rmock-tunnel.mjs` |
-| `apps/mock` | The `beehive-mock` Worker and one Durable Object per endpoint |
+| `apps/mock` | The `beehive-mock` Worker, one Durable Object per endpoint and one per user for counting traffic |
 | `apps/panel` | The `beehive-panel` Worker: React interface, sign-in, management API and landing page |
 | `apps/panel/migrations` | Neon tables, applied by hand and in order |
 
@@ -29,12 +29,11 @@ npm run e2e
 ```
 
 `npm test` runs the tests for the rule engine, OpenAPI import, tunnel messages and HAR files. `npm run typecheck` checks types.
-The local invite code is `local-invite`.
 
 ## Sign-in and permissions
 
 Users sign in with Google, GitHub or a code sent by email. Neon's managed auth service stores users and sessions.
-Creating endpoints requires entering an invite code once. Each endpoint belongs to a single user;
+Sign-up is open to everyone. Each endpoint belongs to a single user;
 the dashboard Worker checks ownership, and the Durable Object trusts its caller.
 
 The Client ID and Client Secret for Google and GitHub are kept in Neon under Settings > Auth, not in this repository or
@@ -50,7 +49,7 @@ Every push to `main` deploys both Workers through Cloudflare Workers Builds.
 - **Landing page:** https://www.rmock.app (`apps/panel/landing.html`). The same `beehive-panel` Worker serves only this page on that
   domain; the dashboard and API are not available there. `rmock.app` redirects to it (`apps/panel/worker/site.ts`). Locally it is at
   http://localhost:8787/landing. Keep the limits on the page in line with the table below.
-- **Email:** Cloudflare Email Routing forwards mail sent to `rmock.app` addresses (Email, Email Routing). Invite requests go to `info@rmock.app`.
+- **Email:** Cloudflare Email Routing forwards mail sent to `rmock.app` addresses (Email, Email Routing). The public contact address is `info@rmock.app`.
 - **Mock addresses:** `https://mock.rmock.app/m/<name>/`, attached to the `beehive-mock` Worker in the same way. They must not share
   an address with the dashboard, otherwise a mock response could change the dashboard's session cookie.
 
@@ -60,7 +59,6 @@ The old `mock.8ap.io`, `mocksrv.8ap.io` and `workers.dev` addresses still work. 
 
 | Name | Contents |
 | --- | --- |
-| `CREATE_KEY` | Invite code |
 | `SESSION_SECRET` | Signs the session cookie; random and long |
 | `DATABASE_URL` | Neon connection for a role that can only access the tables in `migrations` |
 
@@ -105,16 +103,19 @@ Response bodies are rendered with Liquid:
 
 | Limit | Value | Location |
 | --- | --- | --- |
-| Requests per endpoint per day (UTC) | 10,000 | `DAILY_REQUESTS`, `apps/mock/wrangler.jsonc` |
+| Traffic per user per day (UTC) | 500 MB | `DAILY_TRAFFIC`, `apps/mock/wrangler.jsonc` |
 | Requests per endpoint per minute | 3,000 | `apps/mock/src/endpoint.ts` |
-| Endpoints per user | 20 | `apps/panel/worker/index.ts` |
-| Rules per endpoint | 500 | `packages/engine/src/plain.ts` |
+| Size of all rules in an endpoint | 900,000 characters | `apps/mock/src/endpoint.ts` |
 | Request history | 15 days or the last 5,000 requests | `apps/mock/src/endpoint.ts` |
 | Recorded size per body | first 64,000 bytes | `apps/mock/src/index.ts` |
 | Real API response time and size | 30 seconds, 5 MB | `apps/mock/src/index.ts` |
 | Echo requests per IP per minute | 60 | `ECHO_LIMIT`, `apps/mock/wrangler.jsonc` |
 | Concurrent tunnel requests | 8 | `apps/mock/src/endpoint.ts` |
 | Tunnel response time and size | 30 seconds, 5 MB | `packages/tunnel/src/index.ts` |
+
+The daily traffic is the one usage limit; the rest protect the service. Traffic is the request and the response as the caller
+sees them, headers included, added up over all of a user's endpoints. A forwarded or tunneled request counts once, and the
+dashboard's own traffic does not count. Endpoints report after they answer, so a total can pass the limit slightly before they stop.
 
 ## Not available yet
 

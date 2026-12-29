@@ -107,12 +107,14 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
   );
 }
 
+const megabytes = (bytes: number) => (bytes / 1_000_000).toLocaleString("tr", { maximumFractionDigits: 2 });
+
 function Quota({ usage }: { usage: Usage }) {
   const full = usage.count >= usage.limit;
   const reset = new Date(Date.parse(usage.day) + 86_400_000).toLocaleTimeString("tr", { hour: "2-digit", minute: "2-digit" });
   return (
     <span className={full ? "bad" : "muted"}>
-      Bugün {usage.count.toLocaleString("tr")} / {usage.limit.toLocaleString("tr")} istek
+      Tüm endpointlerin bugün: {megabytes(usage.count)} / {megabytes(usage.limit)} MB trafik
       {full && `. Sınır doldu, saat ${reset} olunca sıfırlanır.`}
     </span>
   );

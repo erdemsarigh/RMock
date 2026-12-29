@@ -1,4 +1,3 @@
-CREATE_KEY=local-invite
 SESSION_SECRET=local-session-secret
 DATABASE_URL=postgresql://app:app@db.localhost/app
 DATABASE_HTTP_URL=http://localhost:8790/sql

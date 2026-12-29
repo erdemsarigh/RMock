@@ -1,5 +1,6 @@
 -- Users live in the neon_auth schema, managed by Neon. These tables refer to them by id.
 
+-- No longer used: it listed who had entered an invite code.
 CREATE TABLE beta_access (
   user_id    text PRIMARY KEY,
   granted_at timestamptz NOT NULL DEFAULT now()

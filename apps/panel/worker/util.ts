@@ -10,7 +10,6 @@ export type Env = {
   DATABASE_HTTP_URL?: string;
   DATABASE_URL: string;
   SESSION_SECRET: string;
-  CREATE_KEY: string;
 };
 
 export function json(status: number, value: unknown, headers: Record<string, string> = {}): Response {

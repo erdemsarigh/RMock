@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
-  createEndpoint, listEndpoints, loadMe, redeemInvite, sendCode, signIn, signOut, startSocial, type Endpoint, type Me, type Provider,
+  createEndpoint, listEndpoints, loadMe, sendCode, signIn, signOut, startSocial, type Endpoint, type Me, type Provider,
 } from "./api.ts";
 import { Dashboard } from "./Dashboard.tsx";
 
@@ -24,7 +24,6 @@ export function App() {
   if (me === undefined) return null;
   if (me === null) return <SignIn onDone={refresh} />;
   const leave = () => signOut().then(() => { location.hash = ""; setMe(null); }, (e) => setError(e.message));
-  if (!me.access) return <Invite email={me.email} onDone={refresh} onLeave={leave} />;
   if (open) return <Dashboard key={open} name={open} onLeave={() => { location.hash = ""; }} />;
   return <Home email={me.email} onLeave={leave} />;
 }
@@ -121,25 +120,6 @@ function SignIn({ onDone }: { onDone: () => Promise<void> }) {
         {problem}
         <button className="primary" disabled={busy}>{sent ? "Giriş yap" : "Kod gönder"}</button>
         {sent && <button type="button" onClick={() => { setSent(false); setCode(""); }}>Başka e-posta kullan</button>}
-      </form>
-    </Card>
-  );
-}
-
-function Invite({ email, onDone, onLeave }: { email: string; onDone: () => Promise<void>; onLeave: () => void }) {
-  const [code, setCode] = useState("");
-  const { busy, submit, problem } = useSubmit(async () => {
-    await redeemInvite(code);
-    await onDone();
-  });
-  return (
-    <Card title="Davet kodunu gir">
-      <p>RMock şimdilik davetle açık. Kodu bir kez girmen yeterli. Giriş yapan: {email}</p>
-      <form onSubmit={submit}>
-        <label>Davet kodu<input required value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" /></label>
-        {problem}
-        <button className="primary" disabled={busy}>Devam et</button>
-        <button type="button" onClick={onLeave}>Çıkış</button>
       </form>
     </Card>
   );
