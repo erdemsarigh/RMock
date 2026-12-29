@@ -103,12 +103,6 @@ export function Rules({ draft, onDraft, onSave }: {
               onDelete={() => setRules(config.rules.filter((r) => r.id !== rule.id))}
             />
           ))}
-          <label>Eşleşmeyen istekleri ilet
-            <input
-              placeholder="https://api.example.com (boşsa 404 döner)" value={config.fallbackTarget ?? ""}
-              onChange={(e) => setConfig({ ...config, fallbackTarget: e.target.value || null })}
-            />
-          </label>
         </>
       )}
     </>
@@ -149,7 +143,7 @@ function RuleForm({ rule, onChange }: { rule: Rule; onChange: (r: Rule) => void 
       <label className="inline">Yanıt
         <select value={action.type} onChange={(e) => onChange({
           ...rule,
-          action: e.target.value === "proxy" ? { type: "proxy", target: "https://" } : newRule().action,
+          action: e.target.value === "proxy" ? { type: "proxy", target: "https://", delayMs: 0 } : newRule().action,
         })}>
           <option value="mock">Hazır yanıt</option>
           <option value="proxy">Gerçek API'ye ilet</option>
@@ -169,9 +163,14 @@ function RuleForm({ rule, onChange }: { rule: Rule; onChange: (r: Rule) => void 
             onChange={(e) => onChange({ ...rule, action: { ...action, body: e.target.value } })} />
         </>
       ) : (
-        <label>Hedef
-          <input value={action.target} onChange={(e) => onChange({ ...rule, action: { ...action, target: e.target.value } })} />
-        </label>
+        <div className="row">
+          <label className="grow">Hedef
+            <input value={action.target} onChange={(e) => onChange({ ...rule, action: { ...action, target: e.target.value } })} />
+          </label>
+          <label>Eklenen gecikme (ms)
+            <input type="number" min={0} max={30000} value={action.delayMs ?? 0} onChange={(e) => onChange({ ...rule, action: { ...action, delayMs: Number(e.target.value) } })} />
+          </label>
+        </div>
       )}
       {SOURCES.map(({ field, title, hint }) => (
         <Conditions key={field} title={title} hint={hint} value={match[field]}
