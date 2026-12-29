@@ -7,6 +7,7 @@ import {
   CLOSE, decodeReply, encodeFrame, MAX_TUNNELED_BODY, TUNNEL_TIMEOUT_MS,
   type HeaderList, type Hello, type ReplyError, type TunnelRequest,
 } from "@bee/tunnel";
+import { today, type Account, type Usage } from "./account.ts";
 import type { LogEntry, RequestFilter } from "./log.ts";
 
 const KEEP_REQUESTS = 5000;
@@ -16,6 +17,8 @@ const MAX_PAGE = 50;
 const MAX_REQUESTS_PER_MINUTE = 3000;
 /** Durable Object storage holds 2 MB per value, and text can take two bytes per character. */
 const MAX_CONFIG_LENGTH = 900_000;
+/** How old the user's traffic total may be. Their other endpoints add to it too. */
+const USAGE_FRESH_MS = 10_000;
 const MAX_TUNNELED_AT_ONCE = 8;
 /** Marks the CLI's socket. Every other socket is a live viewer in the panel. */
 const TUNNEL = "tunnel";
@@ -30,8 +33,10 @@ export type Decision =
   | { kind: "limited"; error: string; retryAfter: number }
   | { kind: "missing" };
 
-/** Requests answered on one UTC day. */
-export type Usage = { day: string; count: number; limit: number };
+/** `usage`: requests this endpoint answered. `traffic`: bytes through all of the user's endpoints. */
+type Used = { usage: Usage; traffic: Usage };
+
+type Env = { ACCOUNTS: DurableObjectNamespace<Account>; DAILY_REQUESTS: number; DAILY_TRAFFIC: number };
 
 /** `enabled`: a token exists. `connected`: a CLI is on the other end right now. */
 export type TunnelStatus = { enabled: boolean; connected: boolean };
@@ -50,18 +55,25 @@ const EMPTY: EndpointConfig = { rules: [], fallbackTarget: null };
  * One instance per endpoint: owns its published rules, state, request log and live viewers.
  * It trusts its callers: the panel Worker checks who owns the endpoint before calling it.
  */
-export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
+export class Endpoint extends DurableObject<Env> {
   private config: EndpointConfig = EMPTY;
   private state: State = {};
   private active = false;
   private windowStart = 0;
   private windowCount = 0;
   private used = { day: "", count: 0 };
+  /** The user this endpoint's traffic counts towards. Null on endpoints made before it was kept, until the panel opens them. */
+  private owner: string | null = null;
+  /** The user's total as last heard, and this endpoint's bytes that are not in it yet. */
+  private total: Usage | null = null;
+  private totalAt = 0;
+  private unreported = 0;
+  private syncing: Promise<void> | null = null;
   private tunnelTokenHash: string | null = null;
   private pending = new Map<string, Pending>();
   private cleanupPlanned = false;
 
-  constructor(ctx: DurableObjectState, env: { DAILY_REQUESTS: number }) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       this.active = (await ctx.storage.get<boolean>("active")) ?? false;
@@ -69,25 +81,31 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
       this.config = (await ctx.storage.get<EndpointConfig>("config")) ?? EMPTY;
       this.state = (await ctx.storage.get<State>("state")) ?? {};
       this.used = (await ctx.storage.get<{ day: string; count: number }>("used")) ?? this.used;
+      this.owner = (await ctx.storage.get<string>("owner")) ?? null;
       this.tunnelTokenHash = (await ctx.storage.get<string>("tunnelTokenHash")) ?? null;
     });
   }
 
   /** Returns false when the name is taken. */
-  async create(): Promise<boolean> {
+  async create(owner?: string): Promise<boolean> {
     if (this.active) return false;
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, entry TEXT NOT NULL)");
     this.active = true;
     await this.ctx.storage.put("active", true);
+    if (owner) await this.setOwner(owner);
     return true;
   }
 
   /** Erases everything, so the name can be used again from scratch. */
   async destroy(): Promise<void> {
+    if (this.unreported > 0) await this.syncUsage();
     this.active = false;
     this.config = EMPTY;
     this.state = {};
     this.used = { day: "", count: 0 };
+    this.owner = null;
+    this.total = null;
+    this.unreported = 0;
     this.tunnelTokenHash = null;
     this.cleanupPlanned = false;
     this.closeTunnel(CLOSE.deleted, "endpoint deleted");
@@ -96,14 +114,46 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
     await this.ctx.storage.deleteAll();
   }
 
-  getConfig(): { config: EndpointConfig; state: State; usage: Usage; tunnel: TunnelStatus } {
-    return { config: this.config, state: this.state, usage: this.usage(), tunnel: this.tunnelStatus() };
+  async getConfig(owner?: string): Promise<{ config: EndpointConfig; state: State; tunnel: TunnelStatus } & Used> {
+    if (this.active && owner && !this.owner) await this.setOwner(owner);
+    await this.syncUsage();
+    return { config: this.config, state: this.state, ...this.usedToday(), tunnel: this.tunnelStatus() };
   }
 
-  private usage(): Usage {
-    const day = new Date().toISOString().slice(0, 10);
+  private usedToday(): Used {
+    const day = today();
     if (this.used.day !== day) this.used = { day, count: 0 };
-    return { ...this.used, limit: Number(this.env.DAILY_REQUESTS) };
+    const count = this.total?.day === day ? this.total.count : 0;
+    return {
+      usage: { ...this.used, limit: Number(this.env.DAILY_REQUESTS) },
+      traffic: { day, count: count + this.unreported, limit: Number(this.env.DAILY_TRAFFIC) },
+    };
+  }
+
+  private async setOwner(owner: string): Promise<void> {
+    this.owner = owner;
+    this.total = null;
+    await this.ctx.storage.put("owner", owner);
+  }
+
+  /** Reports traffic and hears the user's total. One call at a time, so nothing is reported twice. */
+  private syncUsage(): Promise<void> {
+    return (this.syncing ??= this.exchangeUsage().finally(() => { this.syncing = null; }));
+  }
+
+  private async exchangeUsage(): Promise<void> {
+    try {
+      do {
+        const sent = this.unreported;
+        const account = this.env.ACCOUNTS.idFromName(this.owner ?? `endpoint:${this.ctx.id}`);
+        this.total = await this.env.ACCOUNTS.get(account).add(sent);
+        this.totalAt = Date.now();
+        this.unreported -= sent;
+      } while (this.unreported > 0);
+    } catch (e) {
+      // Keep answering. The bytes stay in `unreported` and go out with the next call.
+      console.error("traffic was not counted", e);
+    }
   }
 
   async saveConfig(input: unknown): Promise<SaveResult> {
@@ -121,10 +171,10 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
   }
 
   /**
-   * Picks the rule and applies its state changes. Runs without awaiting, so counters stay exact.
+   * Picks the rule and applies its state changes. Awaits nothing from there on, so counters stay exact.
    * Null stands for a request whose body was too large to read: it counts, but no rule sees it.
    */
-  decide(req: RequestInfo | null): Decision {
+  async decide(req: RequestInfo | null): Promise<Decision> {
     if (!this.active) return { kind: "missing" };
     const now = Date.now();
     if (now - this.windowStart > 60_000) {
@@ -134,10 +184,13 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
     if (++this.windowCount > MAX_REQUESTS_PER_MINUTE) {
       return { kind: "limited", error: "too many requests, try again in a minute", retryAfter: 60 };
     }
-    const { count, limit } = this.usage();
-    if (count >= limit) {
+    if (this.total?.day !== today() || now - this.totalAt > USAGE_FRESH_MS) await this.syncUsage();
+    if (!this.active) return { kind: "missing" };
+    const { usage, traffic } = this.usedToday();
+    if (usage.count >= usage.limit || traffic.count >= traffic.limit) {
       const retryAfter = Math.ceil((86_400_000 - (now % 86_400_000)) / 1000);
-      return { kind: "limited", error: `daily limit of ${limit} requests reached, resets at 00:00 UTC`, retryAfter };
+      const which = usage.count >= usage.limit ? `limit of ${usage.limit} requests` : `traffic limit of ${traffic.limit / 1_000_000} MB`;
+      return { kind: "limited", error: `daily ${which} reached, resets at 00:00 UTC`, retryAfter };
     }
     this.used.count++;
     if (!req) return { kind: "too-large" };
@@ -157,8 +210,10 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
     return { kind: "rule", ...match, state: this.state };
   }
 
-  record(entry: Omit<LogEntry, "id">): void {
+  /** `traffic`: bytes of the request and its response, headers included. */
+  async record(entry: Omit<LogEntry, "id">, traffic: number): Promise<void> {
     if (!this.active) return;
+    this.unreported += traffic;
     const sql = this.ctx.storage.sql;
     const { id } = sql
       .exec<{ id: number }>("INSERT INTO requests (entry) VALUES (?) RETURNING id", JSON.stringify(entry))
@@ -167,7 +222,8 @@ export class Endpoint extends DurableObject<{ DAILY_REQUESTS: number }> {
     if (!this.cleanupPlanned) void this.planCleanup();
     // Written here rather than in decide(), so counting does not slow the response down.
     void this.ctx.storage.put("used", this.used);
-    this.broadcast({ type: "request", entry: { id, ...entry }, usage: this.usage() });
+    this.broadcast({ type: "request", entry: { id, ...entry }, ...this.usedToday() });
+    await this.syncUsage();
   }
 
   private async planCleanup(): Promise<void> {

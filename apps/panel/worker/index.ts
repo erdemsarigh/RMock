@@ -1,7 +1,7 @@
 import type { RequestFilter } from "../../mock/src/log.ts";
 import { newToken, tokenEndpoint } from "@bee/tunnel";
 import { finishSocial, requestCode, sessionUser, signIn, signOut, startSocial } from "./auth.ts";
-import { countEndpoints, deleteEndpoint, grantAccess, hasAccess, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
+import { countEndpoints, deleteEndpoint, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
 import { site } from "./site.ts";
 import { json, sha256, type Env } from "./util.ts";
 
@@ -44,22 +44,18 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
 
   const user = await sessionUser(request, env);
   if (!user) return json(401, { error: "Önce giriş yap." });
-  const access = await hasAccess(env, user.id);
-  if (at === "GET /api/me") return json(200, { email: user.email, access });
-  if (at === "POST /api/access") return redeemInvite(request, env, user.id);
-  if (!access) return json(403, { error: "Davet kodu gerekli." });
+  if (at === "GET /api/me") return json(200, { email: user.email });
 
   if (at === "GET /api/endpoints") return json(200, { endpoints: await listEndpoints(env, user.id) });
   if (at === "POST /api/endpoints") return create(request, env, user.id);
 
-
   const m = /^\/api\/endpoints\/([a-z0-9-]+)(?:\/(config|requests|state|live|tunnel))?$/.exec(url.pathname);
   // The same answer for "not yours" and "does not exist" keeps names private.
   if (!m || !NAME.test(m[1]!) || !(await ownsEndpoint(env, m[1]!, user.id))) return json(404, { error: "Endpoint bulunamadı." });
-  return manage(request, env, url, m[1]!, m[2] ?? "");
+  return manage(request, env, url, m[1]!, m[2] ?? "", user.id);
 }
 
-async function manage(request: Request, env: Env, url: URL, name: string, what: string): Promise<Response> {
+async function manage(request: Request, env: Env, url: URL, name: string, what: string, userId: string): Promise<Response> {
   const stub = env.ENDPOINTS.get(env.ENDPOINTS.idFromName(name));
   const done = () => new Response(null, { status: 204 });
   switch (`${request.method} ${what}`) {
@@ -71,7 +67,7 @@ async function manage(request: Request, env: Env, url: URL, name: string, what: 
     case "GET live":
       return stub.fetch(request);
     case "GET config":
-      return json(200, { ...(await stub.getConfig()), url: env.MOCK_URL.replace("{name}", name) });
+      return json(200, { ...(await stub.getConfig(userId)), url: env.MOCK_URL.replace("{name}", name) });
     case "PUT config": {
       const saved = await stub.saveConfig(await request.json().catch(() => null));
       return json(saved.ok ? 200 : 400, saved);
@@ -137,25 +133,13 @@ async function create(request: Request, env: Env, userId: string): Promise<Respo
   // The database row decides who owns the name, so an object that is already active is a leftover.
   const stub = env.ENDPOINTS.get(env.ENDPOINTS.idFromName(name));
   try {
-    if (!(await stub.create())) {
+    if (!(await stub.create(userId))) {
       await stub.destroy();
-      await stub.create();
+      await stub.create(userId);
     }
   } catch (e) {
     await deleteEndpoint(env, name);
     throw e;
   }
   return json(201, { name });
-}
-
-/** Sign-up is open but creating endpoints needs an invite, until abuse protection is in place. */
-async function redeemInvite(request: Request, env: Env, userId: string): Promise<Response> {
-  const input = (await request.json().catch(() => null)) as { code?: unknown } | null;
-  const { success } = await env.AUTH_LIMIT.limit({ key: `invite:${userId}` });
-  if (!success) return json(429, { error: "Çok fazla deneme yapıldı, bir dakika sonra yeniden dene." });
-  if (typeof input?.code !== "string" || (await sha256(input.code.trim())) !== (await sha256(env.CREATE_KEY))) {
-    return json(403, { error: "Davet kodu yanlış." });
-  }
-  await grantAccess(env, userId);
-  return json(200, { access: true });
 }

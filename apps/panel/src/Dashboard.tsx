@@ -1,5 +1,5 @@
 import type { EndpointConfig, State } from "@bee/engine";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   deleteEndpoint, loadConfig, resetState, saveConfig, watch, type LogEntry, type TunnelStatus, type Usage,
 } from "./api.ts";
@@ -13,6 +13,7 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
   const [url, setUrl] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [traffic, setTraffic] = useState<Usage | null>(null);
   const [tunnel, setTunnel] = useState<TunnelStatus | null>(null);
   const [state, setState] = useState<State>({});
   const [published, setPublished] = useState<EndpointConfig | null>(null);
@@ -28,14 +29,16 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
       setDraft({ config: r.config, json: null });
       setPublished(r.config);
       setUsage(r.usage);
+      setTraffic(r.traffic);
       setState(r.state);
       setUrl(r.url);
       setTunnel(r.tunnel);
     }, fail);
     return watch(name, {
-      onEntry: (e, used) => {
+      onEntry: (e, used, bytes) => {
         onEntry.current(e);
         setUsage(used);
+        setTraffic(bytes);
       },
       onTunnel: setTunnel,
       onStatus: (on) => {
@@ -74,7 +77,8 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
         <code>{url}</code>
         <button onClick={() => navigator.clipboard.writeText(url)}>Kopyala</button>
         <span className={live ? "live on" : "live"}>{live ? "Canlı" : "Bağlanıyor"}</span>
-        {usage && <Quota usage={usage} />}
+        {usage && <Quota usage={usage}>Bugün {usage.count.toLocaleString("tr")} / {usage.limit.toLocaleString("tr")} istek</Quota>}
+        {traffic && <Quota usage={traffic}>Tüm endpointlerin: {megabytes(traffic.count)} / {megabytes(traffic.limit)} MB trafik</Quota>}
         <button className="right" onClick={() => setDeleting(true)}>Sil</button>
       </header>
       {deleting && (
@@ -107,12 +111,14 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
   );
 }
 
-function Quota({ usage }: { usage: Usage }) {
+const megabytes = (bytes: number) => (bytes / 1_000_000).toLocaleString("tr", { maximumFractionDigits: 2 });
+
+function Quota({ usage, children }: { usage: Usage; children: ReactNode }) {
   const full = usage.count >= usage.limit;
   const reset = new Date(Date.parse(usage.day) + 86_400_000).toLocaleTimeString("tr", { hour: "2-digit", minute: "2-digit" });
   return (
     <span className={full ? "bad" : "muted"}>
-      Bugün {usage.count.toLocaleString("tr")} / {usage.limit.toLocaleString("tr")} istek
+      {children}
       {full && `. Sınır doldu, saat ${reset} olunca sıfırlanır.`}
     </span>
   );

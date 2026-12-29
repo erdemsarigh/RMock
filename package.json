@@ -12,7 +12,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @bee/panel && npm run build -w @bee/cli",
     "deploy": "npm run build && wrangler deploy -c apps/mock/wrangler.jsonc && wrangler deploy -c apps/panel/wrangler.jsonc",
-    "dev:mock": "wrangler dev -c apps/mock/wrangler.jsonc --port 8788 --var DAILY_REQUESTS:200",
+    "dev:mock": "wrangler dev -c apps/mock/wrangler.jsonc --port 8788 --var DAILY_REQUESTS:200 --var DAILY_TRAFFIC:30000000",
     "dev:panel": "npm run build && wrangler dev -c apps/panel/wrangler.jsonc --port 8787 --inspector-port 9230",
     "e2e": "node scripts/e2e.ts",
     "dev:neon": "node scripts/fake-neon.ts"

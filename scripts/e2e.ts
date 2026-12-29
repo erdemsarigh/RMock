@@ -25,15 +25,12 @@ async function signIn(email: string): Promise<string> {
   return header.split(";")[0]!;
 }
 
-// Accounts: codes, invites, forged cookies and foreign origins.
+// Accounts: codes, forged cookies and foreign origins.
 assert.equal((await guest("/api/me")).status, 401);
 assert.equal((await guest("/api/auth/sign-in", "POST", { email: `a-${run}@example.com`, code: "000000" })).status, 401);
 const cookie = await signIn(`a-${run}@example.com`);
 const me = client(cookie);
-assert.deepEqual(await (await me("/api/me")).json(), { email: `a-${run}@example.com`, access: false });
-assert.equal((await me("/api/endpoints", "POST", { name })).status, 403);
-assert.equal((await me("/api/access", "POST", { code: "wrong" })).status, 403);
-assert.equal((await me("/api/access", "POST", { code: "local-invite" })).status, 200);
+assert.deepEqual(await (await me("/api/me")).json(), { email: `a-${run}@example.com` });
 assert.equal((await client(cookie.split("~")[0])("/api/me")).status, 401, "accepted an unsigned session");
 assert.equal((await client(`${cookie.slice(0, -1)}x`)("/api/me")).status, 401, "accepted a forged signature");
 assert.equal((await client(cookie, "http://localhost:8788")("/api/endpoints", "POST", { name })).status, 403);
@@ -59,7 +56,7 @@ assert.deepEqual(await follow("", good.back), { to: "/?giris=hata", session: und
 assert.deepEqual(await follow((await provider("")).pending, good.back), { to: "/?giris=hata", session: undefined });
 const viaGoogle = await follow(good.pending, good.back);
 assert.equal(viaGoogle.to, "/");
-assert.deepEqual(await (await client(viaGoogle.session)("/api/me")).json(), { email: `g-${run}@example.com`, access: false });
+assert.deepEqual(await (await client(viaGoogle.session)("/api/me")).json(), { email: `g-${run}@example.com` });
 assert.equal((await follow(good.pending, good.back)).to, "/?giris=hata", "a verifier worked twice");
 const unverified = await provider(`&email=u-${run}@example.com&unverified`);
 assert.deepEqual(await follow(unverified.pending, unverified.back), { to: "/?giris=dogrulanmamis", session: undefined });
@@ -71,7 +68,6 @@ assert.equal((await me("/api/endpoints", "POST", { name })).status, 201);
 assert.equal((await me("/api/endpoints", "POST", { name })).status, 409);
 const otherCookie = await signIn(`b-${run}@example.com`);
 const other = client(otherCookie);
-await other("/api/access", "POST", { code: "local-invite" });
 assert.deepEqual(await (await other("/api/endpoints")).json(), { endpoints: [] });
 for (const [path, method] of [["/config", "GET"], ["/config", "PUT"], ["/requests", "GET"], ["/state", "DELETE"], ["", "DELETE"]]) {
   assert.equal((await other(`/api/endpoints/${name}${path}`, method, method === "PUT" ? {} : undefined)).status, 404, `${method} ${path}`);
@@ -113,6 +109,29 @@ assert.deepEqual([statuses.filter((s) => s === 404).length, statuses.filter((s) 
 assert.ok(Number((await fetch(cappedUrl)).headers.get("retry-after")) > 0);
 const { usage } = await (await me(`/api/endpoints/${capped}/config`)).json() as { usage: { count: number; limit: number } };
 assert.deepEqual([usage.count, usage.limit], [200, 200]);
+
+// Traffic per day is counted for the user, across endpoints. dev:mock sets a limit of 30 MB.
+const heavy = client(viaGoogle.session);
+const trafficOf = async (of: string) =>
+  ((await (await heavy(`/api/endpoints/${of}/config`)).json()) as { traffic: { count: number; limit: number } }).traffic;
+const [first, second] = [`cap1-${run}`, `cap2-${run}`];
+for (const n of [first, second]) assert.equal((await heavy("/api/endpoints", "POST", { name: n })).status, 201);
+const push = (to: string) => fetch(url.replace(name, to), { method: "POST", body: "x".repeat(1_000_000) });
+let passed = 0;
+while ((await push(passed % 2 ? first : second)).status === 404) assert.ok(++passed < 60, "traffic has no limit");
+// The total from the other endpoint can be up to 10 seconds old, so a little more than 30 may pass.
+assert.ok(passed >= 29, `stopped after ${passed} MB`);
+await new Promise((r) => setTimeout(r, 10_500));
+for (const n of [first, second]) {
+  const refused = await push(n);
+  assert.equal(refused.status, 429, "the limit is not shared between endpoints");
+  assert.ok(Number(refused.headers.get("retry-after")) > 0);
+  const { count, limit } = await trafficOf(n);
+  assert.ok(count >= limit && limit === 30_000_000);
+}
+assert.equal((await heavy(`/api/endpoints/${first}`, "DELETE")).status, 204);
+assert.ok((await trafficOf(second)).count >= 30_000_000, "deleting an endpoint gave traffic back");
+assert.equal((await fetch(url)).status, 404, "one user's limit stopped another user");
 
 // Live stream: only the owner, and only from the panel's own origin.
 const connect = (headers: Record<string, string>) => new Promise<WebSocket>((ok, bad) => {
