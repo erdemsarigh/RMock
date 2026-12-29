@@ -114,3 +114,15 @@ request.addEventListener("submit", async (event) => {
 rule.addEventListener("submit", (e) => e.preventDefault());
 for (const b of presets) b.addEventListener("click", () => choose(b.dataset.preset!));
 choose("path");
+
+/** Shows the repository's star count. Without an answer from GitHub, the plain link stays. */
+async function showStars() {
+  const res = await fetch("https://api.github.com/repos/erdemsarigh/RMock");
+  if (!res.ok) return;
+  const { stargazers_count: count } = (await res.json()) as { stargazers_count: number };
+  const badge = $<HTMLElement>("[data-stars]");
+  badge.textContent = new Intl.NumberFormat("en", { notation: "compact" }).format(count);
+  badge.hidden = false;
+  badge.closest("a")!.setAttribute("aria-label", `RMock on GitHub, ${count} ${count === 1 ? "star" : "stars"}`);
+}
+showStars().catch(() => {});

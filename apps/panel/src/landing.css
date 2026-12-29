@@ -22,6 +22,9 @@ a { color: inherit; text-underline-offset: .2em; }
 nav { display: flex; align-items: center; gap: 1.6rem; }
 nav a:not(.button) { text-decoration: none; }
 nav a:not(.button):hover { text-decoration: underline; }
+nav .stars { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.stars svg { width: 1.05rem; height: 1.05rem; fill: currentColor; }
+.stars b { font-weight: 700; }
 .intro { display: grid; grid-template-columns: 1.35fr 1fr; gap: 2rem 3.5rem; align-items: end; padding-block: 3rem 2.6rem; }
 .intro p { font-size: 1.1rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin-top: 1.2rem; }
@@ -66,7 +69,7 @@ dd { color: #3d392e; }
 
 .end { padding-block: 4.5rem; border-top: 1px solid var(--line); display: grid; gap: 1rem; justify-items: start; }
 .end p { max-width: 36rem; } .end .actions { margin-top: 0; }
-footer { padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); font-size: .88rem; color: var(--soft); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 2rem; padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); font-size: .88rem; color: var(--soft); }
 
 @media (max-width: 52rem) {
   .intro, .demo-cols, .features section { grid-template-columns: minmax(0, 1fr); }
@@ -76,6 +79,7 @@ footer { padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); font-siz
 }
 @media (max-width: 34rem) {
   .hide { display: none; }
+  nav { gap: .7rem; font-size: .9rem; } nav .button { padding: .6rem .8rem; } .stars svg { width: .95rem; height: .95rem; } nav .stars { gap: .3rem; }
   .features dl > div { grid-template-columns: 1fr; }
   .pane, .demo-head { padding-inline: 1rem; }
   .pane input, .pane select, .pane textarea { font-size: 16px; }
