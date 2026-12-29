@@ -1,119 +1,125 @@
 # RMock
 
-Kod yazmadan sahte API adresi oluşturma ve gelen istekleri canlı izleme. Kod adı Beehive: depo, Worker ve
-adreslerde bu ad geçer.
+Create mock API addresses without writing code and watch incoming requests live. The code name is Beehive: the Workers
+and the `workers.dev` addresses use it.
 
-## Yapı
+## Structure
 
-| Klasör | İçerik |
+| Folder | Contents |
 | --- | --- |
-| `packages/engine` | Kural şeması, eşleştirme, Liquid şablonları, proxy hedef denetimi |
-| `packages/openapi` | OpenAPI 3 ve Swagger 2 belgesinden kural üretimi, tarayıcıda çalışır |
-| `packages/tunnel` | Tünelin iki ucunun ortak mesaj biçimi ve token biçimi |
-| `apps/cli` | Yerel tünel aracı; panel tek dosya olarak `/rmock-tunnel.mjs` adresinde sunar |
-| `apps/mock` | `beehive-mock` Worker'ı ve endpoint başına bir Durable Object |
-| `apps/panel` | `beehive-panel` Worker'ı: React arayüzü, giriş, yönetim API'si ve tanıtım sayfası |
-| `apps/panel/migrations` | Neon tabloları, sırayla ve elle uygulanır |
+| `packages/engine` | Rule schema, matching, Liquid templates, proxy target checks |
+| `packages/openapi` | Builds rules from OpenAPI 3 and Swagger 2 documents, runs in the browser |
+| `packages/tunnel` | Message and token formats shared by both ends of the tunnel |
+| `apps/cli` | Local tunnel tool; the dashboard serves it as a single file at `/rmock-tunnel.mjs` |
+| `apps/mock` | The `beehive-mock` Worker and one Durable Object per endpoint |
+| `apps/panel` | The `beehive-panel` Worker: React interface, sign-in, management API and landing page |
+| `apps/panel/migrations` | Neon tables, applied by hand and in order |
 
-Mock trafiği ve panel ayrı adreslerde çalışır, böylece mock içeriği panelin verilerine erişemez.
+Mock traffic and the dashboard run on separate addresses, so mock content cannot reach the dashboard's data.
 
-## Yerelde çalıştırma
+## Running locally
 
 ```sh
 npm install
 cp apps/panel/.dev.vars.example apps/panel/.dev.vars
-npm run dev:neon    # Neon'un yerel yedeği; giriş kodu her zaman 123456
-npm run dev:mock    # http://localhost:8788, ayrı terminalde
-npm run dev:panel   # http://localhost:8787, ayrı terminalde
+npm run dev:neon    # local stand-in for Neon; the sign-in code is always 123456
+npm run dev:mock    # http://localhost:8788, in a separate terminal
+npm run dev:panel   # http://localhost:8787, in a separate terminal
 npm run e2e
 ```
 
-`npm test` kural motorunun, OpenAPI aktarımının, tünel mesajlarının ve HAR dosyasının testlerini, `npm run typecheck` tip denetimini çalıştırır.
-Yerel davet kodu `local-invite`.
+`npm test` runs the tests for the rule engine, OpenAPI import, tunnel messages and HAR files. `npm run typecheck` checks types.
+The local invite code is `local-invite`.
 
-## Giriş ve yetki
+## Sign-in and permissions
 
-Giriş Google, GitHub veya e-postaya gelen kodla yapılır. Kullanıcıları ve oturumları Neon'un yönetilen giriş hizmeti
-tutar. Endpoint açmak için bir kez davet kodu gerekir. Her endpoint tek bir kullanıcıya aittir;
-sahipliği panel Worker'ı denetler, Durable Object çağırana güvenir.
+Users sign in with Google, GitHub or a code sent by email. Neon's managed auth service stores users and sessions.
+Creating endpoints requires entering an invite code once. Each endpoint belongs to a single user;
+the dashboard Worker checks ownership, and the Durable Object trusts its caller.
 
-Google ve GitHub'ın Client ID ve Client Secret değerleri Neon'da, Settings > Auth altında durur; bu depoda veya
-Worker'da yer almaz. Sağlayıcıya kaydedilecek dönüş adresi `<NEON_AUTH_URL>/callback/google` ve
-`<NEON_AUTH_URL>/callback/github` biçimindedir. E-postası doğrulanmamış bir hesapla giriş kabul edilmez.
+The Client ID and Client Secret for Google and GitHub are kept in Neon under Settings > Auth, not in this repository or
+the Worker. The callback addresses to register with the providers are `<NEON_AUTH_URL>/callback/google` and
+`<NEON_AUTH_URL>/callback/github`. Accounts with an unverified email address cannot sign in.
 
-## Dağıtım
+## Deployment
 
-`main` dalına her gönderim iki Worker'ı da Cloudflare Workers Builds ile dağıtır.
-Panelin adresi https://app.rmock.app. Bu alan adı `beehive-panel` Worker'ına Cloudflare panelinden bağlıdır
-(Workers, Domains), dağıtım ayarlarında yer almaz. Adres değişirse Neon Auth'un güvenilen alan adlarına da eklenir.
-Tanıtım sayfası https://www.rmock.app adresindedir (`apps/panel/landing.html`). Aynı `beehive-panel` Worker'ı bu alan
-adında yalnızca sayfayı sunar, panel ve API orada açılmaz. `rmock.app` buraya yönlenir (`apps/panel/worker/site.ts`). Yerelde
-http://localhost:8787/landing adresinde görünür. Sayfa İngilizcedir. Sayfadaki sınırlar aşağıdaki tabloyla aynı tutulmalıdır.
-`rmock.app` adreslerine gelen e-postaları Cloudflare Email Routing iletir (Email, Email Routing). Davet talepleri `info@rmock.app` adresine gelir.
-Mock adresleri https://mock.rmock.app/m/<ad>/ biçimindedir ve `beehive-mock` Worker'ına aynı yoldan bağlıdır. Panelle aynı
-adreste olmamalıdır, yoksa bir mock yanıtı panelin oturum çerezini değiştirebilir. Eski `mock.8ap.io`, `mocksrv.8ap.io` ve `workers.dev` adresleri de çalışır.
-`8ap.io` altındaki diğer kayıtlar başka uygulamalara aittir.
+Every push to `main` deploys both Workers through Cloudflare Workers Builds.
 
-`beehive-panel` şu secret değerlerini bekler:
+- **Dashboard:** https://app.rmock.app. The domain is attached to the `beehive-panel` Worker in the Cloudflare dashboard
+  (Workers, Domains) and is not part of the deployment settings. If the address changes, also add it to Neon Auth's trusted domains.
+- **Landing page:** https://www.rmock.app (`apps/panel/landing.html`). The same `beehive-panel` Worker serves only this page on that
+  domain; the dashboard and API are not available there. `rmock.app` redirects to it (`apps/panel/worker/site.ts`). Locally it is at
+  http://localhost:8787/landing. Keep the limits on the page in line with the table below.
+- **Email:** Cloudflare Email Routing forwards mail sent to `rmock.app` addresses (Email, Email Routing). Invite requests go to `info@rmock.app`.
+- **Mock addresses:** `https://mock.rmock.app/m/<name>/`, attached to the `beehive-mock` Worker in the same way. They must not share
+  an address with the dashboard, otherwise a mock response could change the dashboard's session cookie.
 
-| Ad | İçerik |
+The old `mock.8ap.io`, `mocksrv.8ap.io` and `workers.dev` addresses still work. Other records under `8ap.io` belong to other apps.
+
+`beehive-panel` expects these secrets:
+
+| Name | Contents |
 | --- | --- |
-| `CREATE_KEY` | Davet kodu |
-| `SESSION_SECRET` | Oturum çerezinin imzası, rastgele ve uzun |
-| `DATABASE_URL` | Neon bağlantısı, yalnızca `migrations` içindeki tablolara yetkili rol |
+| `CREATE_KEY` | Invite code |
+| `SESSION_SECRET` | Signs the session cookie; random and long |
+| `DATABASE_URL` | Neon connection for a role that can only access the tables in `migrations` |
 
-Kendi alan adında `ad.alanadi.com` biçimi için `apps/mock/wrangler.jsonc` içindeki `MOCK_DOMAIN`
-doldurulur ve joker rota eklenir. Boşken adresler `/m/<ad>/` biçimindedir.
+To use `name.example.com` addresses on your own domain, set `MOCK_DOMAIN` in `apps/mock/wrangler.jsonc` and add a wildcard
+route. While it is empty, addresses take the form `/m/<name>/`.
 
-## Yerel tünel
+## Local tunnel
 
-Hiçbir kurala uymayan istekleri geliştiricinin bilgisayarındaki servise iletir. Panelde endpoint sayfasından açılır:
+Forwards requests that match no rule to a service on the developer's computer. Turn it on from the endpoint's page in the dashboard:
 
 ```sh
 curl -O https://app.rmock.app/rmock-tunnel.mjs
 node rmock-tunnel.mjs --port 3000 --token <token>
 ```
 
-Yerelde denerken `--server http://localhost:8787` eklenir. Token `RMOCK_TUNNEL_TOKEN` değişkeninden de okunur.
+Add `--server http://localhost:8787` when testing locally. The token can also come from the `RMOCK_TUNNEL_TOKEN` variable.
 
-- Sıra: kural, bağlı tünel, yedek adres. Tünel açık ama bağlı değilse ve yedek adres yoksa yanıt `502` olur.
-- Token endpoint adını taşır, Durable Object yalnızca özetini saklar. Yenilemek eski token'ı ve açık tüneli keser.
-- CLI panel adresine bağlanır, isteği yalnızca komutta verilen host ve porta gönderir. Endpoint başına tek tünel çalışır; yeni bağlanan eskisinin yerini alır.
-- Yanıtlar diğer mock yanıtlarıyla aynı kurala uyar: HTML düz metin olur, çerezler silinir. SSE ve WebSocket geçişi yoktur.
+- Order: rule, connected tunnel, fallback address. If the tunnel is on but not connected and there is no fallback address, the response is `502`.
+- The token contains the endpoint name, and the Durable Object stores only its hash. Renewing it cuts off the old token and any open tunnel.
+- The CLI connects to the dashboard address and sends requests only to the host and port given in the command. Each endpoint has one tunnel; a new connection replaces the previous one.
+- Responses follow the same rules as other mock responses: HTML becomes plain text and cookies are removed. SSE and WebSocket are not supported.
 
-## HTTP hata ayıklama
+## HTTP debugging
 
-- **Gerçek API'yi izleme:** Panelin üstündeki kart, kurala uymayan istekleri gerçek API'ye iletir. Eklenen gecikme API'nin
-  kendi süresinin üstüne biner. İletme kurallarının da kendi gecikmesi olabilir.
-- **Kayıt:** Yanıt başlıkları gerçek API'nin gönderdiği gibi saklanır. Güvenlik için yanıtta yapılan değişiklikler
-  (silinen çerez, düz metne çevrilen HTML) ayrıca yazılır. Yetki ve çerez başlıkları gizlenir, gövdeler gizlenmez.
-- **Arama ve HAR:** Filtre Durable Object içinde çalışır. HAR dosyasını tarayıcı üretir, dosya başına en fazla 1.000 istek.
-- **Temizlik:** Süresi dolan kayıtları nesnenin günlük alarmı siler, bu yüzden bir kayıt en fazla bir gün geç silinebilir.
-- **Yankı:** `https://mock.rmock.app/echo` gelen isteği JSON olarak döndürür. Giriş istemez, hiçbir yere kaydedilmez.
+- **Watching a real API:** The card at the top of the dashboard forwards requests that match no rule to the real API. Any added delay
+  comes on top of the API's own response time. Forwarding rules can also have their own delay.
+- **Recording:** Response headers are stored as the real API sent them. Changes made to the response for security
+  (a removed cookie, HTML turned into plain text) are noted separately. Authorization and cookie headers are masked, bodies are not.
+- **Search and HAR:** Filtering runs inside the Durable Object. The browser builds the HAR file, with up to 1,000 requests per file.
+- **Cleanup:** The object's daily alarm deletes expired records, so a record may be deleted up to one day late.
+- **Echo:** `https://mock.rmock.app/echo` returns the incoming request as JSON. It needs no sign-in and records nothing.
 
-## Şablonlar
+## Templates
 
-Yanıt gövdesi Liquid ile işlenir:
+Response bodies are rendered with Liquid:
 
 - `{{ request.params.id }}`, `{{ request.query.q }}`, `{{ request.json.user.name }}`
-- `{{ state.hits }}`: kuralın `state` işlemleriyle değişen sayaç ve değerler
+- `{{ state.hits }}`: counters and values changed by the rule's `state` operations
 - `{{ 'name' | fake }}`: `uuid`, `name`, `city`, `email`, `int`, `bool`, `now`
 
-## Sınırlar
+## Limits
 
-| Sınır | Değer | Yeri |
+| Limit | Value | Location |
 | --- | --- | --- |
-| Endpoint başına günlük istek (UTC) | 10.000 | `DAILY_REQUESTS`, `apps/mock/wrangler.jsonc` |
-| Endpoint başına dakikalık istek | 3.000 | `apps/mock/src/endpoint.ts` |
-| Kullanıcı başına endpoint | 20 | `apps/panel/worker/index.ts` |
-| Endpoint başına kural | 500 | `packages/engine/src/plain.ts` |
-| İstek geçmişi | 15 gün veya son 5.000 istek | `apps/mock/src/endpoint.ts` |
-| Kayıtta gövde başına | ilk 64.000 bayt | `apps/mock/src/index.ts` |
-| Gerçek API'nin yanıt süresi ve boyutu | 30 saniye, 5 MB | `apps/mock/src/index.ts` |
-| Yankı adresinde IP başına dakikalık istek | 60 | `ECHO_LIMIT`, `apps/mock/wrangler.jsonc` |
-| Tünelde eşzamanlı istek | 8 | `apps/mock/src/endpoint.ts` |
-| Tünelde yanıt süresi ve boyutu | 30 saniye, 5 MB | `packages/tunnel/src/index.ts` |
+| Requests per endpoint per day (UTC) | 10,000 | `DAILY_REQUESTS`, `apps/mock/wrangler.jsonc` |
+| Requests per endpoint per minute | 3,000 | `apps/mock/src/endpoint.ts` |
+| Endpoints per user | 20 | `apps/panel/worker/index.ts` |
+| Rules per endpoint | 500 | `packages/engine/src/plain.ts` |
+| Request history | 15 days or the last 5,000 requests | `apps/mock/src/endpoint.ts` |
+| Recorded size per body | first 64,000 bytes | `apps/mock/src/index.ts` |
+| Real API response time and size | 30 seconds, 5 MB | `apps/mock/src/index.ts` |
+| Echo requests per IP per minute | 60 | `ECHO_LIMIT`, `apps/mock/wrangler.jsonc` |
+| Concurrent tunnel requests | 8 | `apps/mock/src/endpoint.ts` |
+| Tunnel response time and size | 30 seconds, 5 MB | `packages/tunnel/src/index.ts` |
 
-## Şimdilik olmayanlar
+## Not available yet
 
-Ekipler, faturalama, API anahtarları, şikâyet formu.
+Teams, billing, API keys, abuse report form.
+
+## License
+
+[MIT](LICENSE)
