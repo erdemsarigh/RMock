@@ -33,7 +33,10 @@ export type Decision =
   | { kind: "limited"; error: string; retryAfter: number }
   | { kind: "missing" };
 
-type Env = { ACCOUNTS: DurableObjectNamespace<Account>; DAILY_TRAFFIC: number };
+/** `usage`: requests this endpoint answered. `traffic`: bytes through all of the user's endpoints. */
+type Used = { usage: Usage; traffic: Usage };
+
+type Env = { ACCOUNTS: DurableObjectNamespace<Account>; DAILY_REQUESTS: number; DAILY_TRAFFIC: number };
 
 /** `enabled`: a token exists. `connected`: a CLI is on the other end right now. */
 export type TunnelStatus = { enabled: boolean; connected: boolean };
@@ -58,6 +61,7 @@ export class Endpoint extends DurableObject<Env> {
   private active = false;
   private windowStart = 0;
   private windowCount = 0;
+  private used = { day: "", count: 0 };
   /** The user this endpoint's traffic counts towards. Null on endpoints made before it was kept, until the panel opens them. */
   private owner: string | null = null;
   /** The user's total as last heard, and this endpoint's bytes that are not in it yet. */
@@ -76,6 +80,7 @@ export class Endpoint extends DurableObject<Env> {
       if (!this.active) return;
       this.config = (await ctx.storage.get<EndpointConfig>("config")) ?? EMPTY;
       this.state = (await ctx.storage.get<State>("state")) ?? {};
+      this.used = (await ctx.storage.get<{ day: string; count: number }>("used")) ?? this.used;
       this.owner = (await ctx.storage.get<string>("owner")) ?? null;
       this.tunnelTokenHash = (await ctx.storage.get<string>("tunnelTokenHash")) ?? null;
     });
@@ -97,6 +102,7 @@ export class Endpoint extends DurableObject<Env> {
     this.active = false;
     this.config = EMPTY;
     this.state = {};
+    this.used = { day: "", count: 0 };
     this.owner = null;
     this.total = null;
     this.unreported = 0;
@@ -108,16 +114,20 @@ export class Endpoint extends DurableObject<Env> {
     await this.ctx.storage.deleteAll();
   }
 
-  async getConfig(owner?: string): Promise<{ config: EndpointConfig; state: State; usage: Usage; tunnel: TunnelStatus }> {
+  async getConfig(owner?: string): Promise<{ config: EndpointConfig; state: State; tunnel: TunnelStatus } & Used> {
     if (this.active && owner && !this.owner) await this.setOwner(owner);
     await this.syncUsage();
-    return { config: this.config, state: this.state, usage: this.usage(), tunnel: this.tunnelStatus() };
+    return { config: this.config, state: this.state, ...this.usedToday(), tunnel: this.tunnelStatus() };
   }
 
-  private usage(): Usage {
+  private usedToday(): Used {
     const day = today();
+    if (this.used.day !== day) this.used = { day, count: 0 };
     const count = this.total?.day === day ? this.total.count : 0;
-    return { day, count: count + this.unreported, limit: Number(this.env.DAILY_TRAFFIC) };
+    return {
+      usage: { ...this.used, limit: Number(this.env.DAILY_REQUESTS) },
+      traffic: { day, count: count + this.unreported, limit: Number(this.env.DAILY_TRAFFIC) },
+    };
   }
 
   private async setOwner(owner: string): Promise<void> {
@@ -162,7 +172,7 @@ export class Endpoint extends DurableObject<Env> {
 
   /**
    * Picks the rule and applies its state changes. Awaits nothing from there on, so counters stay exact.
-   * Null stands for a request whose body was too large to read: no rule sees it.
+   * Null stands for a request whose body was too large to read: it counts, but no rule sees it.
    */
   async decide(req: RequestInfo | null): Promise<Decision> {
     if (!this.active) return { kind: "missing" };
@@ -176,11 +186,13 @@ export class Endpoint extends DurableObject<Env> {
     }
     if (this.total?.day !== today() || now - this.totalAt > USAGE_FRESH_MS) await this.syncUsage();
     if (!this.active) return { kind: "missing" };
-    const { count, limit } = this.usage();
-    if (count >= limit) {
+    const { usage, traffic } = this.usedToday();
+    if (usage.count >= usage.limit || traffic.count >= traffic.limit) {
       const retryAfter = Math.ceil((86_400_000 - (now % 86_400_000)) / 1000);
-      return { kind: "limited", error: `daily traffic limit of ${limit / 1_000_000} MB reached, resets at 00:00 UTC`, retryAfter };
+      const which = usage.count >= usage.limit ? `limit of ${usage.limit} requests` : `traffic limit of ${traffic.limit / 1_000_000} MB`;
+      return { kind: "limited", error: `daily ${which} reached, resets at 00:00 UTC`, retryAfter };
     }
+    this.used.count++;
     if (!req) return { kind: "too-large" };
 
     const match = matchRules(this.config.rules, req);
@@ -208,7 +220,9 @@ export class Endpoint extends DurableObject<Env> {
       .one();
     sql.exec("DELETE FROM requests WHERE id <= ?", id - KEEP_REQUESTS);
     if (!this.cleanupPlanned) void this.planCleanup();
-    this.broadcast({ type: "request", entry: { id, ...entry }, usage: this.usage() });
+    // Written here rather than in decide(), so counting does not slow the response down.
+    void this.ctx.storage.put("used", this.used);
+    this.broadcast({ type: "request", entry: { id, ...entry }, ...this.usedToday() });
     await this.syncUsage();
   }
 

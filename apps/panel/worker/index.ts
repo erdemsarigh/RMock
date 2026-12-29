@@ -1,12 +1,13 @@
 import type { RequestFilter } from "../../mock/src/log.ts";
 import { newToken, tokenEndpoint } from "@bee/tunnel";
 import { finishSocial, requestCode, sessionUser, signIn, signOut, startSocial } from "./auth.ts";
-import { deleteEndpoint, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
+import { countEndpoints, deleteEndpoint, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
 import { site } from "./site.ts";
 import { json, sha256, type Env } from "./util.ts";
 
 const NAME = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 const RESERVED = new Set(["www", "api", "app", "admin", "mail", "login", "auth", "status"]);
+const MAX_ENDPOINTS = 20;
 
 export default {
   async fetch(request, env) {
@@ -124,6 +125,9 @@ async function create(request: Request, env: Env, userId: string): Promise<Respo
   const name = input?.name;
   if (typeof name !== "string" || !NAME.test(name) || RESERVED.has(name)) {
     return json(400, { error: "Ad 3-32 karakter olmalı; küçük harf, rakam ve tire içerebilir." });
+  }
+  if ((await countEndpoints(env, userId)) >= MAX_ENDPOINTS) {
+    return json(409, { error: `En fazla ${MAX_ENDPOINTS} endpoint açabilirsin.` });
   }
   if (!(await insertEndpoint(env, name, userId))) return json(409, { error: "Bu ad kullanılıyor." });
   // The database row decides who owns the name, so an object that is already active is a leftover.

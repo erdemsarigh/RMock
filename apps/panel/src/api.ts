@@ -5,10 +5,10 @@ export type Me = { email: string };
 export type Provider = "google" | "github";
 export type Endpoint = { name: string; created_at: string };
 export type { BodyState, LogEntry };
-export type Loaded = { config: EndpointConfig; state: State; usage: Usage; url: string; tunnel: TunnelStatus };
+export type Loaded = { config: EndpointConfig; state: State; usage: Usage; traffic: Usage; url: string; tunnel: TunnelStatus };
 /** `enabled`: a token exists. `connected`: a CLI is on the other end right now. */
 export type TunnelStatus = { enabled: boolean; connected: boolean };
-/** Bytes that went through all of the user's endpoints today (UTC). */
+/** Used today (UTC): `usage` in requests of this endpoint, `traffic` in bytes through all of the user's endpoints. */
 export type Usage = { day: string; count: number; limit: number };
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -55,7 +55,7 @@ export const disableTunnel = (name: string) => call<void>("DELETE", `endpoints/$
 const ENDPOINT_DELETED = 4404;
 
 type Watcher = {
-  onEntry: (e: LogEntry, usage: Usage) => void;
+  onEntry: (e: LogEntry, usage: Usage, traffic: Usage) => void;
   onTunnel: (tunnel: TunnelStatus) => void;
   onStatus: (live: boolean) => void;
 };
@@ -75,7 +75,7 @@ export function watch(name: string, { onEntry, onTunnel, onStatus }: Watcher): (
     ws.onmessage = (e) => {
       const message = JSON.parse(e.data);
       if (message.type === "tunnel") onTunnel(message.tunnel);
-      else onEntry(message.entry, message.usage);
+      else onEntry(message.entry, message.usage, message.traffic);
     };
     ws.onclose = (e) => {
       if (stopped || e.code === ENDPOINT_DELETED) return;

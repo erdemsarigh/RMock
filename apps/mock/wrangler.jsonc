@@ -13,6 +13,7 @@
   // Set to the mock domain (e.g. "example.dev") to serve <name>.example.dev.
   // Without it, endpoints are served at /m/<name>/.
   // MOCK_HOSTS: this Worker's own host names, space separated. Proxy rules may not point at them.
+  // DAILY_REQUESTS: requests one endpoint answers per UTC day.
   // DAILY_TRAFFIC: bytes all of one user's endpoints may receive and send per UTC day.
-  "vars": { "MOCK_DOMAIN": "", "MOCK_HOSTS": "mock.rmock.app mocksrv.8ap.io beehive-mock.mssems.workers.dev", "DAILY_TRAFFIC": 500000000 }
+  "vars": { "MOCK_DOMAIN": "", "MOCK_HOSTS": "mock.rmock.app mocksrv.8ap.io beehive-mock.mssems.workers.dev", "DAILY_REQUESTS": 10000, "DAILY_TRAFFIC": 500000000 }
 }

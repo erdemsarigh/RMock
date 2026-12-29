@@ -1,4 +1,4 @@
-import type { Condition, EndpointConfig, Rule, StateOp } from "@bee/engine";
+import { MAX_RULES, type Condition, type EndpointConfig, type Rule, type StateOp } from "@bee/engine";
 import { useState } from "react";
 import { ImportForm } from "./ImportForm.tsx";
 
@@ -24,12 +24,14 @@ export function addRules(draft: Draft, added: Rule[], where: "top" | "bottom"): 
   const key = (r: Rule) => `${r.match.method} ${r.match.path}`;
   const known = new Set(config.rules.map(key));
   const fresh = where === "bottom" ? added.filter((r) => !known.has(key(r))) : added;
-  const rules = where === "top" ? [...fresh, ...config.rules] : [...config.rules, ...fresh];
+  const kept = fresh.slice(0, Math.max(0, MAX_RULES - config.rules.length));
+  const rules = where === "top" ? [...kept, ...config.rules] : [...config.rules, ...kept];
   const next = { ...config, rules };
-  const same = added.length - fresh.length;
+  const same = added.length - fresh.length, over = fresh.length - kept.length;
   const message = [
-    `${fresh.length} kural taslağa eklendi. Kontrol edip yayınla.`,
+    `${kept.length} kural taslağa eklendi. Kontrol edip yayınla.`,
     same > 0 && `${same} işlem atlandı, aynı metot ve yol için kural zaten var.`,
+    over > 0 && `${over} kural sığmadı, bir endpoint en fazla ${MAX_RULES} kural alır.`,
   ].filter(Boolean).join("\n");
   return { draft: { config: next, json: draft.json === null ? null : toText(next) }, message };
 }

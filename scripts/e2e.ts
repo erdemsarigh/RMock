@@ -97,10 +97,23 @@ const saved = await api("config", "PUT", config);
 assert.equal(saved.status, 200, await saved.clone().text());
 assert.equal((await api("config", "PUT", { rules: [{ id: "x" }] })).status, 400);
 
+// Requests per day are counted and capped. dev:mock sets a limit of 200.
+const capped = `cap-${run}`;
+assert.equal((await me("/api/endpoints", "POST", { name: capped })).status, 201);
+const cappedUrl = url.replace(name, capped);
+const statuses: number[] = [];
+for (let i = 0; i < 11; i++) {
+  statuses.push(...(await Promise.all(Array.from({ length: 20 }, () => fetch(cappedUrl)))).map((r) => r.status));
+}
+assert.deepEqual([statuses.filter((s) => s === 404).length, statuses.filter((s) => s === 429).length], [200, 20]);
+assert.ok(Number((await fetch(cappedUrl)).headers.get("retry-after")) > 0);
+const { usage } = await (await me(`/api/endpoints/${capped}/config`)).json() as { usage: { count: number; limit: number } };
+assert.deepEqual([usage.count, usage.limit], [200, 200]);
+
 // Traffic per day is counted for the user, across endpoints. dev:mock sets a limit of 30 MB.
 const heavy = client(viaGoogle.session);
-const usage = async (of: string) =>
-  ((await (await heavy(`/api/endpoints/${of}/config`)).json()) as { usage: { count: number; limit: number } }).usage;
+const trafficOf = async (of: string) =>
+  ((await (await heavy(`/api/endpoints/${of}/config`)).json()) as { traffic: { count: number; limit: number } }).traffic;
 const [first, second] = [`cap1-${run}`, `cap2-${run}`];
 for (const n of [first, second]) assert.equal((await heavy("/api/endpoints", "POST", { name: n })).status, 201);
 const push = (to: string) => fetch(url.replace(name, to), { method: "POST", body: "x".repeat(1_000_000) });
@@ -113,11 +126,11 @@ for (const n of [first, second]) {
   const refused = await push(n);
   assert.equal(refused.status, 429, "the limit is not shared between endpoints");
   assert.ok(Number(refused.headers.get("retry-after")) > 0);
-  const { count, limit } = await usage(n);
+  const { count, limit } = await trafficOf(n);
   assert.ok(count >= limit && limit === 30_000_000);
 }
 assert.equal((await heavy(`/api/endpoints/${first}`, "DELETE")).status, 204);
-assert.ok((await usage(second)).count >= 30_000_000, "deleting an endpoint gave traffic back");
+assert.ok((await trafficOf(second)).count >= 30_000_000, "deleting an endpoint gave traffic back");
 assert.equal((await fetch(url)).status, 404, "one user's limit stopped another user");
 
 // Live stream: only the owner, and only from the panel's own origin.

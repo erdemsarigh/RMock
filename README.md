@@ -103,9 +103,11 @@ Response bodies are rendered with Liquid:
 
 | Limit | Value | Location |
 | --- | --- | --- |
+| Requests per endpoint per day (UTC) | 10,000 | `DAILY_REQUESTS`, `apps/mock/wrangler.jsonc` |
 | Traffic per user per day (UTC) | 500 MB | `DAILY_TRAFFIC`, `apps/mock/wrangler.jsonc` |
 | Requests per endpoint per minute | 3,000 | `apps/mock/src/endpoint.ts` |
-| Size of all rules in an endpoint | 900,000 characters | `apps/mock/src/endpoint.ts` |
+| Endpoints per user | 20 | `apps/panel/worker/index.ts` |
+| Rules per endpoint | 500 | `packages/engine/src/plain.ts` |
 | Request history | 15 days or the last 5,000 requests | `apps/mock/src/endpoint.ts` |
 | Recorded size per body | first 64,000 bytes | `apps/mock/src/index.ts` |
 | Real API response time and size | 30 seconds, 5 MB | `apps/mock/src/index.ts` |
@@ -113,7 +115,7 @@ Response bodies are rendered with Liquid:
 | Concurrent tunnel requests | 8 | `apps/mock/src/endpoint.ts` |
 | Tunnel response time and size | 30 seconds, 5 MB | `packages/tunnel/src/index.ts` |
 
-The daily traffic is the one usage limit; the rest protect the service. Traffic is the request and the response as the caller
+Whichever daily limit fills first stops the requests. Traffic is the request and the response as the caller
 sees them, headers included, added up over all of a user's endpoints. A forwarded or tunneled request counts once, and the
 dashboard's own traffic does not count. Endpoints report after they answer, so a total can pass the limit slightly before they stop.
 

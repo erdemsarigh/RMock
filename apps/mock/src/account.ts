@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
-/** Bytes that went through all of one user's endpoints on one UTC day. */
+/** What was used of a daily limit on one UTC day. */
 export type Usage = { day: string; count: number; limit: number };
 
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -16,7 +16,7 @@ export class Account extends DurableObject<{ DAILY_TRAFFIC: number }> {
     });
   }
 
-  /** Zero only asks for the total. */
+  /** Bytes. Zero only asks for the total. */
   add(bytes: number): Usage {
     const day = today();
     if (this.used.day !== day) this.used = { day, count: 0 };
