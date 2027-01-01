@@ -3,7 +3,7 @@ import { newToken, tokenEndpoint } from "@bee/tunnel";
 import { finishSocial, requestCode, sessionUser, signIn, signOut, startSocial } from "./auth.ts";
 import { countEndpoints, deleteEndpoint, insertEndpoint, listEndpoints, ownsEndpoint } from "./db.ts";
 import { site } from "./site.ts";
-import { json, sha256, type Env } from "./util.ts";
+import { json, say, sha256, type Env } from "./util.ts";
 
 const NAME = /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/;
 const RESERVED = new Set(["www", "api", "app", "admin", "mail", "login", "auth", "status"]);
@@ -28,7 +28,7 @@ export default {
     // them from sending requests with the user's cookie. The Origin check does.
     const isLive = request.headers.get("Upgrade") === "websocket";
     if ((request.method !== "GET" || isLive) && request.headers.get("Origin") !== url.origin) {
-      return json(403, { error: "İstek panelin kendi adresinden gelmiyor." });
+      return json(403, { error: say(request, "The request does not come from the dashboard's own address.", "İstek panelin kendi adresinden gelmiyor.") });
     }
     return route(request, env, url);
   },
@@ -43,7 +43,7 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
   if (at === "POST /api/auth/sign-out") return signOut(request, env);
 
   const user = await sessionUser(request, env);
-  if (!user) return json(401, { error: "Önce giriş yap." });
+  if (!user) return json(401, { error: say(request, "Sign in first.", "Önce giriş yap.") });
   if (at === "GET /api/me") return json(200, { email: user.email });
 
   if (at === "GET /api/endpoints") return json(200, { endpoints: await listEndpoints(env, user.id) });
@@ -51,7 +51,7 @@ async function route(request: Request, env: Env, url: URL): Promise<Response> {
 
   const m = /^\/api\/endpoints\/([a-z0-9-]+)(?:\/(config|requests|state|live|tunnel))?$/.exec(url.pathname);
   // The same answer for "not yours" and "does not exist" keeps names private.
-  if (!m || !NAME.test(m[1]!) || !(await ownsEndpoint(env, m[1]!, user.id))) return json(404, { error: "Endpoint bulunamadı." });
+  if (!m || !NAME.test(m[1]!) || !(await ownsEndpoint(env, m[1]!, user.id))) return json(404, { error: say(request, "Endpoint not found.", "Endpoint bulunamadı.") });
   return manage(request, env, url, m[1]!, m[2] ?? "", user.id);
 }
 
@@ -90,7 +90,7 @@ async function manage(request: Request, env: Env, url: URL, name: string, what: 
       await stub.setTunnelToken(null);
       return done();
     default:
-      return json(405, { error: "Bu işlem desteklenmiyor." });
+      return json(405, { error: say(request, "This operation is not supported.", "Bu işlem desteklenmiyor.") });
   }
 }
 
@@ -124,12 +124,12 @@ async function create(request: Request, env: Env, userId: string): Promise<Respo
   const input = (await request.json().catch(() => null)) as { name?: unknown } | null;
   const name = input?.name;
   if (typeof name !== "string" || !NAME.test(name) || RESERVED.has(name)) {
-    return json(400, { error: "Ad 3-32 karakter olmalı; küçük harf, rakam ve tire içerebilir." });
+    return json(400, { error: say(request, "The name must be 3 to 32 characters: lower-case letters, digits and hyphens.", "Ad 3-32 karakter olmalı; küçük harf, rakam ve tire içerebilir.") });
   }
   if ((await countEndpoints(env, userId)) >= MAX_ENDPOINTS) {
-    return json(409, { error: `En fazla ${MAX_ENDPOINTS} endpoint açabilirsin.` });
+    return json(409, { error: say(request, `You can have up to ${MAX_ENDPOINTS} endpoints.`, `En fazla ${MAX_ENDPOINTS} endpoint açabilirsin.`) });
   }
-  if (!(await insertEndpoint(env, name, userId))) return json(409, { error: "Bu ad kullanılıyor." });
+  if (!(await insertEndpoint(env, name, userId))) return json(409, { error: say(request, "This name is taken.", "Bu ad kullanılıyor.") });
   // The database row decides who owns the name, so an object that is already active is a leftover.
   const stub = env.ENDPOINTS.get(env.ENDPOINTS.idFromName(name));
   try {

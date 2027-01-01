@@ -4,6 +4,7 @@ import {
   deleteEndpoint, loadConfig, resetState, saveConfig, watch, type LogEntry, type TunnelStatus, type Usage,
 } from "./api.ts";
 import { ruleFrom } from "./Detail.tsx";
+import { language, t } from "./i18n.ts";
 import { Monitor } from "./Monitor.tsx";
 import { Requests } from "./Requests.tsx";
 import { addRules, Rules, type Draft } from "./Rules.tsx";
@@ -72,20 +73,23 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
   return (
     <div className="dash">
       <header>
-        <button onClick={onLeave}>← Endpointler</button>
+        <button onClick={onLeave}>{t("← Endpoints", "← Endpointler")}</button>
         <strong>{name}</strong>
         <code>{url}</code>
-        <button onClick={() => navigator.clipboard.writeText(url)}>Kopyala</button>
-        <span className={live ? "live on" : "live"}>{live ? "Canlı" : "Bağlanıyor"}</span>
-        {usage && <Quota usage={usage}>Bugün {usage.count.toLocaleString("tr")} / {usage.limit.toLocaleString("tr")} istek</Quota>}
-        {traffic && <Quota usage={traffic}>Tüm endpointlerin: {megabytes(traffic.count)} / {megabytes(traffic.limit)} MB trafik</Quota>}
-        <button className="right" onClick={() => setDeleting(true)}>Sil</button>
+        <button onClick={() => navigator.clipboard.writeText(url)}>{t("Copy", "Kopyala")}</button>
+        <span className={live ? "live on" : "live"}>{live ? t("Live", "Canlı") : t("Connecting", "Bağlanıyor")}</span>
+        {usage && <Quota usage={usage}>{t("Today", "Bugün")} {usage.count.toLocaleString(language)} / {usage.limit.toLocaleString(language)} {t("requests", "istek")}</Quota>}
+        {traffic && <Quota usage={traffic}>{t("All your endpoints:", "Tüm endpointlerin:")} {megabytes(traffic.count)} / {megabytes(traffic.limit)} {t("MB of traffic", "MB trafik")}</Quota>}
+        <button className="right" onClick={() => setDeleting(true)}>{t("Delete", "Sil")}</button>
       </header>
       {deleting && (
-        <div className="confirm" role="alertdialog" aria-label="Endpoint'i sil">
-          <p><b>{name}</b> silinsin mi? Kuralları ve istek geçmişi geri getirilemez, adresi 404 döner.</p>
-          <button className="danger" onClick={() => deleteEndpoint(name).then(onLeave, (e) => setError(e.message))}>Kalıcı olarak sil</button>
-          <button autoFocus onClick={() => setDeleting(false)}>Vazgeç</button>
+        <div className="confirm" role="alertdialog" aria-label={t("Delete endpoint", "Endpoint'i sil")}>
+          <p>{t(
+            <>Delete <b>{name}</b>? Its rules and request history cannot be recovered, and its address will answer 404.</>,
+            <><b>{name}</b> silinsin mi? Kuralları ve istek geçmişi geri getirilemez, adresi 404 döner.</>,
+          )}</p>
+          <button className="danger" onClick={() => deleteEndpoint(name).then(onLeave, (e) => setError(e.message))}>{t("Delete permanently", "Kalıcı olarak sil")}</button>
+          <button autoFocus onClick={() => setDeleting(false)}>{t("Cancel", "Vazgeç")}</button>
         </div>
       )}
       {error && <p className="error" role="alert">{error}</p>}
@@ -100,9 +104,9 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
           }} />}
           {tunnel && <Tunnel name={name} status={tunnel} onStatus={setTunnel} />}
           <div className="bar">
-            <h2>Durum</h2>
-            <button onClick={() => loadConfig(name).then((r) => setState(r.state))}>Yenile</button>
-            <button onClick={() => resetState(name).then(() => setState({}))}>Sıfırla</button>
+            <h2>{t("State", "Durum")}</h2>
+            <button onClick={() => loadConfig(name).then((r) => setState(r.state))}>{t("Refresh", "Yenile")}</button>
+            <button onClick={() => resetState(name).then(() => setState({}))}>{t("Reset", "Sıfırla")}</button>
           </div>
           <pre>{JSON.stringify(state, null, 2)}</pre>
         </section>
@@ -111,15 +115,15 @@ export function Dashboard({ name, onLeave }: { name: string; onLeave: () => void
   );
 }
 
-const megabytes = (bytes: number) => (bytes / 1_000_000).toLocaleString("tr", { maximumFractionDigits: 2 });
+const megabytes = (bytes: number) => (bytes / 1_000_000).toLocaleString(language, { maximumFractionDigits: 2 });
 
 function Quota({ usage, children }: { usage: Usage; children: ReactNode }) {
   const full = usage.count >= usage.limit;
-  const reset = new Date(Date.parse(usage.day) + 86_400_000).toLocaleTimeString("tr", { hour: "2-digit", minute: "2-digit" });
+  const reset = new Date(Date.parse(usage.day) + 86_400_000).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
   return (
     <span className={full ? "bad" : "muted"}>
       {children}
-      {full && `. Sınır doldu, saat ${reset} olunca sıfırlanır.`}
+      {full && t(`. Limit reached, resets at ${reset}.`, `. Sınır doldu, saat ${reset} olunca sıfırlanır.`)}
     </span>
   );
 }

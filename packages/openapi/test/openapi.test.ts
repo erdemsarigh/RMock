@@ -98,7 +98,7 @@ components:
     expect(r!.action).toMatchObject({ status: 200, body: "a,b", headers: { "content-type": "text/csv" } });
   });
 
-  it.each([["{", /okunamadı/], ["merhaba", /değil/], [doc({}), /işlem/], ['{"openapi":"3.0.0"}', /işlem/]])("explains bad input %#", (text, message) => {
+  it.each([["{", /could not be read/], ["hello", /is not an OpenAPI/], [doc({}), /no operations/], ['{"openapi":"3.0.0"}', /no operations/]])("explains bad input %#", (text, message) => {
     expect(() => rulesFromOpenApi(text)).toThrow(message);
   });
 });

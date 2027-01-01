@@ -163,7 +163,7 @@ export class Endpoint extends DurableObject<Env> {
       return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) };
     }
     if (JSON.stringify(parsed.data).length > MAX_CONFIG_LENGTH) {
-      return { ok: false, errors: ["Kuralların toplamı çok büyük. Uzun yanıt gövdelerini kısalt."] };
+      return { ok: false, errors: ["The rules are too large in total. Shorten long response bodies."] };
     }
     this.config = parsed.data;
     await this.ctx.storage.put("config", parsed.data);

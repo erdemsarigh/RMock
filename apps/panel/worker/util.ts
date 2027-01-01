@@ -16,6 +16,10 @@ export function json(status: number, value: unknown, headers: Record<string, str
   return Response.json(value, { status, headers: { "cache-control": "no-store", ...headers } });
 }
 
+/** Picks the language the dashboard asked for. */
+export const say = (request: Request, en: string, tr: string) =>
+  request.headers.get("accept-language")?.toLowerCase().startsWith("tr") ? tr : en;
+
 export const hex = (bytes: ArrayBuffer) =>
   [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
 

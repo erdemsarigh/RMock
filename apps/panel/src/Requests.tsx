@@ -2,16 +2,17 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { clearRequests, listRequests, type LogEntry, type RequestFilter } from "./api.ts";
 import { Detail } from "./Detail.tsx";
 import { toHar } from "./har.ts";
+import { language, t } from "./i18n.ts";
 
 const LIVE_LIMIT = 200;
 const MAX_EXPORT = 1000;
 
 const OUTCOME: Record<string, string> = {
-  mock: "kural", proxy: "iletildi", tunnel: "tünel", unmatched: "eşleşmedi", preflight: "CORS",
-  "proxy-error": "iletim hatası", "tunnel-error": "tünel hatası", "template-error": "şablon hatası", "too-large": "çok büyük",
+  mock: t("rule", "kural"), proxy: t("forwarded", "iletildi"), tunnel: t("tunnel", "tünel"), unmatched: t("no match", "eşleşmedi"), preflight: "CORS",
+  "proxy-error": t("forwarding error", "iletim hatası"), "tunnel-error": t("tunnel error", "tünel hatası"), "template-error": t("template error", "şablon hatası"), "too-large": t("too large", "çok büyük"),
 };
 const PERIODS: Record<string, [label: string, ms: number]> = {
-  "1h": ["Son 1 saat", 3_600_000], "24h": ["Son 24 saat", 86_400_000], "7d": ["Son 7 gün", 7 * 86_400_000],
+  "1h": [t("Last hour", "Son 1 saat"), 3_600_000], "24h": [t("Last 24 hours", "Son 24 saat"), 86_400_000], "7d": [t("Last 7 days", "Son 7 gün"), 7 * 86_400_000],
 };
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 const STATUSES: Record<string, string> = {
@@ -111,12 +112,12 @@ export function Requests({ name, url, listener, connection, onRule }: {
     const found: LogEntry[] = [];
     try {
       for (let next = true; next && found.length < MAX_EXPORT;) {
-        setStatus(`${found.length} istek hazırlandı…`);
+        setStatus(`${t("Requests prepared", "Hazırlanan istek")}: ${found.length}…`);
         const page = await listRequests(name, { ...filter, before: found.length > 0 ? String(found.at(-1)!.id) : "" });
         found.push(...page.requests);
         next = page.more;
         if (!next || found.length >= MAX_EXPORT) {
-          setStatus(next ? `En yeni ${found.length} istek indirildi. Daha eskiler için filtreyi daralt.` : `${found.length} istek indirildi.`);
+          setStatus(next ? t(`Downloaded the newest ${found.length} requests. Narrow the filter for older ones.`, `En yeni ${found.length} istek indirildi. Daha eskiler için filtreyi daralt.`) : t(`Requests downloaded: ${found.length}.`, `${found.length} istek indirildi.`));
         }
       }
       const link = document.createElement("a");
@@ -132,7 +133,7 @@ export function Requests({ name, url, listener, connection, onRule }: {
 
   const pick = (key: keyof Form, label: string, options: [string, string][]) => (
     <select aria-label={label} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })}>
-      <option value="">{label}: tümü</option>
+      <option value="">{label}: {t("all", "tümü")}</option>
       {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
     </select>
   );
@@ -140,23 +141,23 @@ export function Requests({ name, url, listener, connection, onRule }: {
   return (
     <section>
       <div className="bar">
-        <h2>İstekler</h2>
-        <button disabled={entries.length === 0} onClick={download}>HAR indir</button>
-        <button onClick={clear} title="Filtreden bağımsız olarak tüm geçmişi siler">Tümünü temizle</button>
+        <h2>{t("Requests", "İstekler")}</h2>
+        <button disabled={entries.length === 0} onClick={download}>{t("Download HAR", "HAR indir")}</button>
+        <button onClick={clear} title={t("Deletes the whole history, whatever the filter shows", "Filtreden bağımsız olarak tüm geçmişi siler")}>{t("Clear all", "Tümünü temizle")}</button>
       </div>
       <div className="row" role="search">
-        <input className="grow" type="search" aria-label="İsteklerde ara" placeholder="Yol, başlık veya gövdede ara" maxLength={200}
+        <input className="grow" type="search" aria-label={t("Search requests", "İsteklerde ara")} placeholder={t("Search path, header or body", "Yol, başlık veya gövdede ara")} maxLength={200}
           value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} />
-        {pick("method", "Metot", METHODS.map((m) => [m, m]))}
-        {pick("status", "Durum", Object.entries(STATUSES))}
-        {pick("outcome", "Sonuç", Object.entries(OUTCOME))}
-        {pick("period", "Zaman", Object.entries(PERIODS).map(([key, [label]]) => [key, label]))}
-        {filtered && <button onClick={() => setForm(EMPTY)}>Filtreyi kaldır</button>}
+        {pick("method", t("Method", "Metot"), METHODS.map((m) => [m, m]))}
+        {pick("status", t("Status", "Durum"), Object.entries(STATUSES))}
+        {pick("outcome", t("Outcome", "Sonuç"), Object.entries(OUTCOME))}
+        {pick("period", t("Time", "Zaman"), Object.entries(PERIODS).map(([key, [label]]) => [key, label]))}
+        {filtered && <button onClick={() => setForm(EMPTY)}>{t("Clear filter", "Filtreyi kaldır")}</button>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {status && <p className="ok" role="status">{status}</p>}
       {entries.length === 0 && (
-        <p className="empty">{filtered ? "Filtreye uyan istek yok." : "Henüz istek yok. Yukarıdaki adrese bir istek gönder."}</p>
+        <p className="empty">{filtered ? t("No requests match the filter.", "Filtreye uyan istek yok.") : t("No requests yet. Send one to the address above.", "Henüz istek yok. Yukarıdaki adrese bir istek gönder.")}</p>
       )}
       <ul className="log">
         {entries.map((e) => (
@@ -177,13 +178,13 @@ export function Requests({ name, url, listener, connection, onRule }: {
           </li>
         ))}
       </ul>
-      {more && <button onClick={loadMore}>Daha eskileri göster</button>}
+      {more && <button onClick={loadMore}>{t("Show older", "Daha eskileri göster")}</button>}
     </section>
   );
 }
 
 function when(at: number): string {
   const date = new Date(at);
-  const time = date.toLocaleTimeString("tr");
-  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString("tr", { day: "numeric", month: "short" })} ${time}`;
+  const time = date.toLocaleTimeString(language);
+  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString(language, { day: "numeric", month: "short" })} ${time}`;
 }
