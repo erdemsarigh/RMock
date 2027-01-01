@@ -3,6 +3,7 @@ import {
   createEndpoint, listEndpoints, loadMe, sendCode, signIn, signOut, startSocial, type Endpoint, type Me, type Provider,
 } from "./api.ts";
 import { Dashboard } from "./Dashboard.tsx";
+import { language, switchLanguage, t } from "./i18n.ts";
 
 /** The open endpoint lives in the address (#/ad), so reload and back work. */
 const fromHash = () => /^#\/([a-z0-9-]+)$/.exec(location.hash)?.[1] ?? null;
@@ -51,12 +52,12 @@ function useSubmit(action: () => Promise<unknown>) {
   return { busy, submit, problem: error && <p className="error" role="alert">{error}</p> };
 }
 
-const SOCIAL: [Provider, string][] = [["google", "Google ile devam et"], ["github", "GitHub ile devam et"]];
+const SOCIAL: [Provider, string][] = [["google", t("Continue with Google", "Google ile devam et")], ["github", t("Continue with GitHub", "GitHub ile devam et")]];
 
 /** Set by the server when a Google or GitHub sign-in did not work out. */
 const SOCIAL_PROBLEMS: Record<string, string> = {
-  hata: "Giriş tamamlanamadı. Yeniden dene veya e-posta koduyla gir.",
-  dogrulanmamis: "Bu hesabın e-posta adresi doğrulanmamış. Adresi doğrula veya e-posta koduyla gir.",
+  hata: t("Sign-in did not finish. Try again or use an email code.", "Giriş tamamlanamadı. Yeniden dene veya e-posta koduyla gir."),
+  dogrulanmamis: t("This account's email address is not verified. Verify it or use an email code.", "Bu hesabın e-posta adresi doğrulanmamış. Adresi doğrula veya e-posta koduyla gir."),
 };
 
 function Social() {
@@ -83,7 +84,7 @@ function Social() {
     <>
       {error && <p className="error" role="alert">{error}</p>}
       {SOCIAL.map(([provider, label]) => <button key={provider} disabled={busy} onClick={() => go(provider)}>{label}</button>)}
-      <p className="muted or">veya e-posta koduyla</p>
+      <p className="muted or">{t("or with an email code", "veya e-posta koduyla")}</p>
     </>
   );
 }
@@ -104,25 +105,30 @@ function SignIn({ onDone }: { onDone: () => Promise<void> }) {
   return (
     <Card title="RMock">
       <p>{sent
-        ? <><b>{email}</b> adresine bir kod gönderdik. Gelmediyse istenmeyen klasörüne bak.</>
-        : "Sahte API adresi oluştur, gelen istekleri canlı izle."}</p>
+        ? t(<>We sent a code to <b>{email}</b>. If it has not arrived, check your spam folder.</>, <><b>{email}</b> adresine bir kod gönderdik. Gelmediyse istenmeyen klasörüne bak.</>)
+        : t("Create a mock API address and watch incoming requests live.", "Sahte API adresi oluştur, gelen istekleri canlı izle.")}</p>
       {!sent && <Social />}
       <form onSubmit={submit}>
         {sent ? (
-          <label>Kod
+          <label>{t("Code", "Kod")}
             <input key="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
           </label>
         ) : (
-          <label>E-posta
+          <label>{t("Email", "E-posta")}
             <input key="email" required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
         )}
         {problem}
-        <button className="primary" disabled={busy}>{sent ? "Giriş yap" : "Kod gönder"}</button>
-        {sent && <button type="button" onClick={() => { setSent(false); setCode(""); }}>Başka e-posta kullan</button>}
+        <button className="primary" disabled={busy}>{sent ? t("Sign in", "Giriş yap") : t("Send code", "Kod gönder")}</button>
+        {sent && <button type="button" onClick={() => { setSent(false); setCode(""); }}>{t("Use another email", "Başka e-posta kullan")}</button>}
       </form>
+      <LanguageButton />
     </Card>
   );
+}
+
+function LanguageButton() {
+  return <button type="button" lang={t("tr", "en")} onClick={switchLanguage}>{t("Türkçe", "English")}</button>;
 }
 
 function Home({ email, onLeave }: { email: string; onLeave: () => void }) {
@@ -141,23 +147,24 @@ function Home({ email, onLeave }: { email: string; onLeave: () => void }) {
       <header>
         <h1>RMock</h1>
         <span className="muted">{email}</span>
-        <button onClick={onLeave}>Çıkış</button>
+        <LanguageButton />
+        <button onClick={onLeave}>{t("Sign out", "Çıkış")}</button>
       </header>
       <form onSubmit={submit}>
-        <label>Yeni endpoint adı
-          <input required minLength={3} maxLength={32} placeholder="odeme-test" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
+        <label>{t("New endpoint name", "Yeni endpoint adı")}
+          <input required minLength={3} maxLength={32} placeholder={t("payment-test", "odeme-test")} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
         </label>
-        <button className="primary" disabled={busy}>Oluştur</button>
+        <button className="primary" disabled={busy}>{t("Create", "Oluştur")}</button>
       </form>
       {problem}
       {error && <p className="error" role="alert">{error}</p>}
-      {endpoints?.length === 0 && <p className="empty">Henüz endpoint'in yok. Yukarıdan bir ad vererek başla.</p>}
+      {endpoints?.length === 0 && <p className="empty">{t("You have no endpoints yet. Name one above to start.", "Henüz endpoint'in yok. Yukarıdan bir ad vererek başla.")}</p>}
       <ul className="list">
         {endpoints?.map((e) => (
           <li key={e.name}>
             <button onClick={() => { location.hash = `#/${e.name}`; }}>
               <b>{e.name}</b>
-              <span className="muted">{new Date(e.created_at).toLocaleDateString("tr")}</span>
+              <span className="muted">{new Date(e.created_at).toLocaleDateString(language)}</span>
             </button>
           </li>
         ))}

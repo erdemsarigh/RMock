@@ -1,5 +1,6 @@
 import type { EndpointConfig, State } from "@bee/engine";
 import type { BodyState, LogEntry } from "../../mock/src/log.ts";
+import { language, t } from "./i18n.ts";
 
 export type Me = { email: string };
 export type Provider = "google" | "github";
@@ -14,11 +15,11 @@ export type Usage = { day: string; count: number; limit: number };
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/${path}`, {
     method,
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    headers: { "accept-language": language, ...(body === undefined ? {} : { "content-type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = res.status === 204 ? undefined : await res.json().catch(() => undefined);
-  if (!res.ok) throw new Error(data?.errors?.join("\n") ?? data?.error ?? `Sunucu hatası (${res.status})`);
+  if (!res.ok) throw new Error(data?.errors?.join("\n") ?? data?.error ?? `${t("Server error", "Sunucu hatası")} (${res.status})`);
   return data as T;
 }
 
@@ -26,7 +27,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export async function loadMe(): Promise<Me | null> {
   const res = await fetch("/api/me");
   if (res.status === 401) return null;
-  if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
+  if (!res.ok) throw new Error(`${t("Server error", "Sunucu hatası")} (${res.status})`);
   return res.json();
 }
 export const sendCode = (email: string) => call<void>("POST", "auth/code", { email });

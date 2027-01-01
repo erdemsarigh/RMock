@@ -1,4 +1,4 @@
-import { hex, json, type Env } from "./util.ts";
+import { hex, json, say, type Env } from "./util.ts";
 
 /**
  * Sign-in with Google, GitHub or a code sent by email. Neon's managed auth service keeps users and
@@ -33,14 +33,14 @@ function upstream(env: Env, path: string, origin: string, init: { body?: unknown
 
 export async function requestCode(request: Request, env: Env): Promise<Response> {
   const email = await readEmail(request);
-  if (!email) return json(400, { error: "E-posta adresi geçersiz." });
-  if (!(await allowed(request, env, email))) return json(429, { error: "Çok fazla deneme yapıldı, bir dakika sonra yeniden dene." });
+  if (!email) return json(400, { error: say(request, "The email address is not valid.", "E-posta adresi geçersiz.") });
+  if (!(await allowed(request, env, email))) return json(429, { error: say(request, "Too many attempts. Try again in a minute.", "Çok fazla deneme yapıldı, bir dakika sonra yeniden dene.") });
   const res = await upstream(env, "/email-otp/send-verification-otp", new URL(request.url).origin, {
     body: { email, type: "sign-in" },
   });
   if (!res.ok) {
     console.error("send code failed", res.status, (await res.text()).slice(0, 500));
-    return json(502, { error: "Kod gönderilemedi, biraz sonra yeniden dene." });
+    return json(502, { error: say(request, "The code could not be sent. Try again shortly.", "Kod gönderilemedi, biraz sonra yeniden dene.") });
   }
   return json(200, { sent: true });
 }
@@ -48,15 +48,15 @@ export async function requestCode(request: Request, env: Env): Promise<Response>
 export async function signIn(request: Request, env: Env): Promise<Response> {
   const input = (await request.clone().json().catch(() => null)) as { code?: unknown } | null;
   const email = await readEmail(request);
-  if (!email || typeof input?.code !== "string") return json(400, { error: "E-posta veya kod geçersiz." });
-  if (!(await allowed(request, env, email))) return json(429, { error: "Çok fazla deneme yapıldı, bir dakika sonra yeniden dene." });
+  if (!email || typeof input?.code !== "string") return json(400, { error: say(request, "The email or code is not valid.", "E-posta veya kod geçersiz.") });
+  if (!(await allowed(request, env, email))) return json(429, { error: say(request, "Too many attempts. Try again in a minute.", "Çok fazla deneme yapıldı, bir dakika sonra yeniden dene.") });
   const res = await upstream(env, "/sign-in/email-otp", new URL(request.url).origin, {
     body: { email, otp: input.code.trim() },
   });
   const token = res.ok ? readSetCookie(res.headers) : null;
   if (!token) {
     if (res.status >= 500 || res.ok) console.error("sign-in failed", res.status);
-    return json(401, { error: "Kod yanlış veya süresi dolmuş." });
+    return json(401, { error: say(request, "The code is wrong or has expired.", "Kod yanlış veya süresi dolmuş.") });
   }
   return json(200, { ok: true }, { "set-cookie": await sessionCookie(env, token) });
 }
@@ -65,8 +65,8 @@ export async function signIn(request: Request, env: Env): Promise<Response> {
 export async function startSocial(request: Request, env: Env): Promise<Response> {
   const input = (await request.json().catch(() => null)) as { provider?: unknown } | null;
   const provider = input?.provider;
-  if (typeof provider !== "string" || !PROVIDERS.has(provider)) return json(400, { error: "Bu giriş yöntemi desteklenmiyor." });
-  if (!(await allowed(request, env))) return json(429, { error: "Çok fazla deneme yapıldı, bir dakika sonra yeniden dene." });
+  if (typeof provider !== "string" || !PROVIDERS.has(provider)) return json(400, { error: say(request, "This sign-in method is not supported.", "Bu giriş yöntemi desteklenmiyor.") });
+  if (!(await allowed(request, env))) return json(429, { error: say(request, "Too many attempts. Try again in a minute.", "Çok fazla deneme yapıldı, bir dakika sonra yeniden dene.") });
   const { origin } = new URL(request.url);
   const callbackURL = `${origin}/api/auth/callback`;
   const res = await upstream(env, "/sign-in/social", origin, {
@@ -79,8 +79,8 @@ export async function startSocial(request: Request, env: Env): Promise<Response>
   if (!url || challenge.length === 0) {
     console.error("social sign-in failed to start", provider, res.status, text.slice(0, 500));
     return text.includes("PROVIDER_NOT_SUPPORTED")
-      ? json(503, { error: "Bu giriş yöntemi henüz kurulmadı. E-posta koduyla girebilirsin." })
-      : json(502, { error: "Giriş başlatılamadı, biraz sonra yeniden dene." });
+      ? json(503, { error: say(request, "This sign-in method is not set up yet. You can use an email code.", "Bu giriş yöntemi henüz kurulmadı. E-posta koduyla girebilirsin.") })
+      : json(502, { error: say(request, "Sign-in could not start. Try again shortly.", "Giriş başlatılamadı, biraz sonra yeniden dene.") });
   }
   return json(200, { url }, { "set-cookie": cookie(encodeURIComponent(challenge.join("; ")), PENDING_MAX_AGE, PENDING_COOKIE) });
 }

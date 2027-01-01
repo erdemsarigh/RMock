@@ -5,20 +5,23 @@ import { isObj, mediaExample, pickMedia, resolve, type Obj } from "./sample.ts";
 export const MAX_SPEC_SIZE = 5_000_000;
 const METHODS = ["get", "post", "put", "patch", "delete", "head", "options"] as const;
 
+/** Picks the language of a message. */
+type Say = (en: string, tr: string) => string;
+
 /**
  * Turns an OpenAPI 3 or Swagger 2 document (JSON or YAML) into one rule per operation,
  * answering with the operation's success response. Throws an Error with a message for the user.
  */
-export function rulesFromOpenApi(text: string): Rule[] {
-  if (text.length > MAX_SPEC_SIZE) throw new Error("Dosya 5 MB sınırını aşıyor.");
+export function rulesFromOpenApi(text: string, say: Say = (en) => en): Rule[] {
+  if (text.length > MAX_SPEC_SIZE) throw new Error(say("The file is over the 5 MB limit.", "Dosya 5 MB sınırını aşıyor."));
   let doc: unknown;
   try {
     doc = parse(text);
   } catch (e) {
-    throw new Error(`Dosya okunamadı: ${(e as Error).message.split("\n")[0]}`);
+    throw new Error(`${say("The file could not be read", "Dosya okunamadı")}: ${(e as Error).message.split("\n")[0]}`);
   }
   if (!isObj(doc) || !(isText(doc.openapi, "3.") || isText(doc.swagger, "2."))) {
-    throw new Error("Bu bir OpenAPI 3 veya Swagger 2 belgesi değil.");
+    throw new Error(say("This is not an OpenAPI 3 or Swagger 2 document.", "Bu bir OpenAPI 3 veya Swagger 2 belgesi değil."));
   }
 
   const rules: Rule[] = [];
@@ -30,7 +33,7 @@ export function rulesFromOpenApi(text: string): Rule[] {
       if (isObj(operation)) rules.push(toRule(doc, method, path, operation));
     }
   }
-  if (rules.length === 0) throw new Error("Belgede hiç işlem bulunamadı.");
+  if (rules.length === 0) throw new Error(say("The document has no operations.", "Belgede hiç işlem bulunamadı."));
   return rules.sort((a, b) => bySpecificity(a.match.path, b.match.path));
 }
 
